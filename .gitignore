@@ -1,0 +1,22 @@
+# Gradle / Android
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+.kotlin/
+# IDE
+.idea/
+*.iml
+# Nix
+result
+.direnv/
+# Secrets / Gizli
+*.jks
+*.keystore
+keystore.properties
+.env
+
+# Local release output / Yerel sürüm çıktısı
+dist/

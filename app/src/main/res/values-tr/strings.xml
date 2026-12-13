@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RUBY klavye</string>
+    <string name="ime_name">RUBY klavye</string>
+    <string name="subtype_tr">Türkçe (Q)</string>
+    <string name="subtype_en">İngilizce (ABD)</string>
+
+    <string name="key_space">Boşluk</string>
+    <string name="key_backspace">Sil</string>
+    <string name="key_enter">Giriş</string>
+    <string name="key_shift">Büyük harf</string>
+
+    <string name="setup_title">RUBY klavyeyi kur</string>
+    <string name="setup_enable">Klavyeyi etkinleştir</string>
+    <string name="setup_enable_desc">Sistem ayarlarında RUBY klavyeyi aç</string>
+    <string name="setup_choose">Geçerli klavye yap</string>
+    <string name="setup_choose_desc">RUBY klavyeye geç</string>
+    <string name="setup_try_hint">Burada dene</string>
+    <string name="about_version">Sürüm %1$s</string>
+    <string name="about_updates">Güncellemeler</string>
+    <string name="about_updates_desc">RUBY launcher üzerinden · klavye ağa bağlanmaz</string>
+    <string name="about_updates_missing">RUBY launcher yüklü değil</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IME metadata: settings entry point and the two first-release languages. -->
+<!-- IME üst verisi: ayarlar girişi ve ilk sürümün iki dili. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.shurai.rubyboard.settings.SettingsActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeLocale="tr_TR"
+        android:languageTag="tr-TR"
+        android:label="@string/subtype_tr" />
+    <subtype
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeLocale="en_US"
+        android:languageTag="en-US"
+        android:label="@string/subtype_en" />
+</input-method>

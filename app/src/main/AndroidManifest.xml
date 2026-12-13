@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keyboard manifest. Deliberately NO INTERNET permission: the keyboard sees every word typed, so having no -->
+<!-- network access proves at system level that nothing leaves the phone. Updates come through RUBY launcher. -->
+<!-- Klavye manifesti. Bilerek INTERNET izni YOK: klavye yazılan her kelimeyi görür; ağ erişimi olmaması hiçbir -->
+<!-- şeyin telefondan çıkmadığını sistem düzeyinde kanıtlar. Güncellemeler RUBY launcher üzerinden gelir. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Key vibration. / Tuş titreşimi. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Lets the "Updates" row find RUBY launcher on Android 11+ package visibility. -->
+    <!-- "Güncellemeler" satırının Android 11+ paket görünürlüğünde RUBY launcher'ı bulabilmesi için. -->
+    <queries>
+        <package android:name="com.shurai.ruby" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <service
+            android:name=".ime.RubyImeService"
+            android:exported="true"
+            android:label="@string/ime_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
