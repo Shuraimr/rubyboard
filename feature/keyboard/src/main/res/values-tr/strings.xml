@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kb_key_shift">Büyük harf</string>
+    <string name="kb_key_shift_on">Büyük harf açık</string>
+    <string name="kb_key_caps_lock">Büyük harf kilidi</string>
+    <string name="kb_key_delete">Sil</string>
+    <string name="kb_key_enter">Giriş</string>
+    <string name="kb_key_search">Ara</string>
+    <string name="kb_key_send">Gönder</string>
+    <string name="kb_key_go">Git</string>
+    <string name="kb_key_next">Sonraki</string>
+    <string name="kb_key_previous">Önceki</string>
+    <string name="kb_key_done">Bitti</string>
+    <string name="kb_key_space">Boşluk</string>
+    <string name="kb_key_symbols">Semboller</string>
+    <string name="kb_key_more_symbols">Diğer semboller</string>
+    <string name="kb_key_letters">Harfler</string>
+    <string name="kb_key_emoji">Emoji</string>
+    <string name="kb_key_language">Dil değiştir</string>
+    <string name="kb_one_handed_full">Tam boyut klavye</string>
+    <string name="kb_one_handed_switch">Klavyeyi diğer tarafa al</string>
+    <string name="kb_cursor">İmleç</string>
+    <plurals name="kb_delete_words">
+        <item quantity="one">%d kelime</item>
+        <item quantity="other">%d kelime</item>
+    </plurals>
+</resources>

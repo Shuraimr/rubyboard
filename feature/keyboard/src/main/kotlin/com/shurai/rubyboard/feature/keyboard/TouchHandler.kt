@@ -1,0 +1,405 @@
+// One multi-touch state machine for the whole key area. Per-key clickables cannot do rolling typing
+// (a second finger must commit the first key at once), slides that cross keys, or glide; this can.
+// Bütün tuş alanı için tek çoklu dokunma durum makinesi. Tuş başına tıklanabilirler kayan yazmayı
+// (ikinci parmak ilk tuşu hemen yazmalı), tuşlar arası kaydırmayı ya da glide'ı yapamaz; bu yapar.
+package com.shurai.rubyboard.feature.keyboard
+
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.geometry.Offset
+import com.shurai.rubyboard.core.model.FieldType
+import com.shurai.rubyboard.core.model.KeyAction
+import com.shurai.rubyboard.core.model.KeyPage
+import com.shurai.rubyboard.core.model.KeyboardSettings
+import com.shurai.rubyboard.core.model.KeyboardState
+import com.shurai.rubyboard.core.model.Panel
+import com.shurai.rubyboard.core.model.ShiftState
+import com.shurai.rubyboard.feature.keyboard.layout.KeyDef
+import com.shurai.rubyboard.feature.keyboard.layout.KeyKind
+import com.shurai.rubyboard.feature.keyboard.layout.KeyStyle
+import com.shurai.rubyboard.feature.keyboard.layout.PopupSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
+
+internal class TouchHandler(private val overlay: OverlayState) {
+    // Updated from composition (SideEffect). / Kompozisyondan güncellenir (SideEffect).
+    var geometry: KeyGeometry? = null
+        private set
+    var settings: KeyboardSettings = KeyboardSettings()
+    var state: KeyboardState = KeyboardState()
+    var emit: (KeyAction) -> Unit = {}
+    var density: Float = 1f
+
+    private var scope: CoroutineScope? = null
+    private val touches = HashMap<Long, Touch>(4)
+    private var lastShiftDownMs = 0L
+    private var lastShiftLeftCaps = false
+
+    private enum class Mode { KEY, POPUP, SPACE_CURSOR, DELETE_REPEAT, DELETE_SWIPE, GLIDE, DONE }
+
+    private class Touch(var key: Int, val startX: Float, val startY: Float) {
+        var mode = Mode.KEY
+        var job: Job? = null
+        var anchorX = 0f
+        var emitted = 0
+        var words = 0
+    }
+
+    private fun dp(v: Float) = v * density
+
+    fun updateGeometry(g: KeyGeometry) {
+        val old = geometry
+        geometry = g
+        // A new page (different key set) invalidates held touches; a shift change keeps them.
+        // Yeni sayfa (farklı tuş kümesi) tutulan dokunuşları geçersiz kılar; shift değişimi korur.
+        if (old != null && old.keys.size != g.keys.size) cancelAll()
+    }
+
+    private val glideEnabled: Boolean
+        get() = settings.glideTyping &&
+            state.page == KeyPage.LETTERS &&
+            state.fieldType != FieldType.PASSWORD &&
+            state.emojiSearchQuery == null
+
+    /** Pointer loop; runs until the modifier leaves composition. / Değiştirici kompozisyondan çıkana dek döner. */
+    suspend fun PointerInputScope.run() {
+        coroutineScope {
+            scope = this
+            try {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        for (change in event.changes) {
+                            val id = change.id.value
+                            when {
+                                change.changedToDownIgnoreConsumed() ->
+                                    down(id, change.position.x, change.position.y, change.uptimeMillis)
+                                change.changedToUpIgnoreConsumed() ->
+                                    up(id, change.position.x, change.position.y, change.uptimeMillis)
+                                change.pressed && change.positionChangeIgnoreConsumed() != Offset.Zero -> {
+                                    val touch = touches[id]
+                                    if (touch != null && touch.mode == Mode.GLIDE) {
+                                        // Historical samples keep fast glide strokes smooth.
+                                        // Geçmiş örnekler hızlı glide çizgilerini düzgün tutar.
+                                        for (h in change.historical) {
+                                            overlay.trail.add(h.position.x, h.position.y, h.uptimeMillis)
+                                        }
+                                    }
+                                    move(id, change.position.x, change.position.y, change.uptimeMillis)
+                                }
+                            }
+                        }
+                    }
+                }
+            } finally {
+                cancelAll()
+                scope = null
+            }
+        }
+    }
+
+    fun cancelAll() {
+        for (t in touches.values) {
+            t.job?.cancel()
+            if (t.mode == Mode.DELETE_SWIPE && t.words > 0) emit(KeyAction.PreviewDeleteWords(0))
+        }
+        touches.clear()
+        overlay.clearAll()
+    }
+
+    // ---- Down / Basış ----
+
+    private fun down(id: Long, x: Float, y: Float, t: Long) {
+        val g = geometry ?: return
+        // The one-handed side buttons handle their own touches. / Tek el yan düğmeleri kendi dokunuşunu işler.
+        if (!g.inKeyRegion(x)) return
+        // A second finger during glide is ignored, as on Gboard. / Glide sırasında ikinci parmak yok sayılır.
+        if (touches.values.any { it.mode == Mode.GLIDE }) return
+        val index = g.hitTest(x, y)
+        if (index < 0) return
+        emit(KeyAction.KeyDownFeedback)
+
+        // Rolling typing: the previous finger's key is typed now, before this one.
+        // Kayan yazma: önceki parmağın tuşu şimdi, bundan önce yazılır.
+        for (other in touches.values) {
+            if (other.mode == Mode.KEY) {
+                other.job?.cancel()
+                finishTap(other)
+                other.mode = Mode.DONE
+            }
+        }
+
+        val touch = Touch(index, x, y)
+        touches[id] = touch
+        overlay.setPressed(index, true)
+        val key = g.keys[index]
+        when (key.kind) {
+            KeyKind.SHIFT -> {
+                // Shift acts on down so "shift + letter" chords work; double tap = caps lock.
+                // Shift basışta çalışır ki "shift + harf" birlikte çalışsın; çift dokunma = Caps Lock.
+                if (t - lastShiftDownMs < Gestures.DOUBLE_TAP_MS && !lastShiftLeftCaps) {
+                    emit(KeyAction.CapsLock)
+                    lastShiftDownMs = 0L
+                } else {
+                    lastShiftLeftCaps = state.shift == ShiftState.CAPS_LOCK
+                    emit(KeyAction.Shift)
+                    lastShiftDownMs = t
+                }
+                touch.mode = Mode.DONE
+            }
+            KeyKind.CHAR -> {
+                showPreview(index, key)
+                if (key.popup != null) startLongPress(touch)
+            }
+            KeyKind.SPACE, KeyKind.LANGUAGE -> startLongPress(touch)
+            KeyKind.DELETE -> startRepeat(touch)
+            else -> Unit
+        }
+    }
+
+    private fun showPreview(index: Int, key: KeyDef) {
+        val previewable = settings.keyPopup &&
+            key.style == KeyStyle.LETTER &&
+            state.page != KeyPage.NUMBER && state.page != KeyPage.PHONE
+        overlay.preview.intValue = if (previewable) index else -1
+    }
+
+    private fun startLongPress(touch: Touch) {
+        touch.job?.cancel()
+        touch.job = scope?.launch {
+            delay(settings.longPressDelayMs.toLong())
+            onLongPress(touch)
+        }
+    }
+
+    private fun startRepeat(touch: Touch) {
+        touch.job = scope?.launch {
+            delay(settings.longPressDelayMs.toLong())
+            if (touch.mode != Mode.KEY) return@launch
+            touch.mode = Mode.DELETE_REPEAT
+            var count = 0
+            while (isActive) {
+                count++
+                emit(if (Gestures.isWordRepeat(count)) KeyAction.DeleteWords(1) else KeyAction.Backspace)
+                delay(Gestures.repeatIntervalMs(count))
+            }
+        }
+    }
+
+    private fun onLongPress(touch: Touch) {
+        if (touch.mode != Mode.KEY) return
+        val g = geometry ?: return
+        val key = g.keys.getOrNull(touch.key) ?: return
+        when (key.kind) {
+            KeyKind.SPACE, KeyKind.LANGUAGE -> {
+                touch.mode = Mode.DONE
+                overlay.setPressed(touch.key, false)
+                emit(KeyAction.KeyDownFeedback)
+                emit(KeyAction.OpenPanel(Panel.LANGUAGES))
+            }
+            KeyKind.CHAR -> {
+                val spec = key.popup ?: return
+                touch.mode = Mode.POPUP
+                overlay.preview.intValue = -1
+                emit(KeyAction.KeyDownFeedback)
+                openPopup(g, touch.key, spec)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun openPopup(g: KeyGeometry, index: Int, spec: PopupSpec) {
+        val longest = spec.rows.maxOf { row -> row.maxOf { it.length } }
+        val cellW = if (longest > 2) dp(14f) + dp(9f) * longest else dp(34f)
+        val cellH = (dp(44f) * g.height(index) / dp(46f)).coerceAtLeast(dp(36f))
+        val gap = dp(2f)
+        val pad = dp(4f)
+        val cols = spec.columns
+        val width = cols * cellW + (cols - 1) * gap + pad * 2
+        val height = spec.rows.size * cellH + (spec.rows.size - 1) * gap + pad * 2
+        // Default cell centred over the key, then kept inside the keyboard.
+        // Varsayılan hücre tuşun üstünde ortalanır, sonra klavyenin içinde tutulur.
+        val wanted = g.centerX(index) - (pad + spec.defaultCol * (cellW + gap) + cellW / 2f)
+        val left = wanted.coerceIn(0f, (g.totalWidth - width).coerceAtLeast(0f))
+        val top = g.top[index] - dp(4f) - height
+        overlay.popupRow.intValue = spec.defaultRow
+        overlay.popupCol.intValue = spec.defaultCol
+        overlay.popup = PopupUi(spec, index, left, top, cellW, cellH, gap, pad)
+    }
+
+    // ---- Move / Hareket ----
+
+    private fun move(id: Long, x: Float, y: Float, t: Long) {
+        val touch = touches[id] ?: return
+        val g = geometry ?: return
+        when (touch.mode) {
+            Mode.KEY -> moveKey(touch, g, x, y, t)
+            Mode.POPUP -> {
+                val popup = overlay.popup ?: return
+                val row = popup.rowAt(y)
+                overlay.popupRow.intValue = row
+                overlay.popupCol.intValue = popup.colAt(x, row)
+            }
+            Mode.SPACE_CURSOR -> {
+                val steps = Gestures.cursorSteps(x - touch.anchorX, dp(Gestures.CURSOR_STEP_DP))
+                val delta = steps - touch.emitted
+                if (delta != 0) {
+                    touch.emitted = steps
+                    emit(KeyAction.MoveCursor(delta))
+                }
+            }
+            Mode.DELETE_SWIPE -> updateDeleteSwipe(touch, x)
+            Mode.GLIDE -> {
+                overlay.trail.add(x, y, t)
+                overlay.trail.commit()
+            }
+            Mode.DELETE_REPEAT, Mode.DONE -> Unit
+        }
+    }
+
+    private fun moveKey(touch: Touch, g: KeyGeometry, x: Float, y: Float, t: Long) {
+        val key = g.keys.getOrNull(touch.key) ?: return
+        val dx = x - touch.startX
+        when (key.kind) {
+            KeyKind.SPACE -> if (settings.spaceCursorSlide && abs(dx) > dp(Gestures.SLIDE_START_DP)) {
+                touch.job?.cancel()
+                touch.mode = Mode.SPACE_CURSOR
+                touch.anchorX = x
+                touch.emitted = 0
+                overlay.cursorKey.intValue = touch.key
+            }
+            KeyKind.DELETE -> if (settings.deleteSwipe && -dx > dp(Gestures.SLIDE_START_DP)) {
+                touch.job?.cancel()
+                touch.mode = Mode.DELETE_SWIPE
+                touch.words = 0
+                overlay.deleteKey.intValue = touch.key
+                overlay.deleteWords.intValue = 0
+                updateDeleteSwipe(touch, x)
+            }
+            KeyKind.CHAR -> {
+                val distance = hypot(dx, y - touch.startY)
+                if (glideEnabled && key.glideChar != null && distance > g.unitKeyWidth * GLIDE_START_KEYS) {
+                    startGlide(touch, x, y, t)
+                    return
+                }
+                // Without glide the finger may slide to correct the key before release.
+                // Glide yokken parmak bırakmadan önce tuşu düzeltmek için kayabilir.
+                val now = g.hitTest(x, y)
+                if (now != touch.key && now >= 0 && g.keys[now].kind == KeyKind.CHAR) {
+                    overlay.setPressed(touch.key, false)
+                    touch.key = now
+                    overlay.setPressed(now, true)
+                    showPreview(now, g.keys[now])
+                    if (g.keys[now].popup != null) startLongPress(touch) else touch.job?.cancel()
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun updateDeleteSwipe(touch: Touch, x: Float) {
+        val words = Gestures.deleteWords(touch.startX - x, dp(Gestures.DELETE_WORD_STEP_DP))
+        if (words != touch.words) {
+            touch.words = words
+            overlay.deleteWords.intValue = words
+            emit(KeyAction.PreviewDeleteWords(words))
+        }
+    }
+
+    private fun startGlide(touch: Touch, x: Float, y: Float, t: Long) {
+        touch.job?.cancel()
+        touch.mode = Mode.GLIDE
+        overlay.setPressed(touch.key, false)
+        overlay.preview.intValue = -1
+        val trail = overlay.trail
+        trail.reset()
+        trail.add(touch.startX, touch.startY, t)
+        trail.add(x, y, t)
+        trail.commit()
+        overlay.glideActive.value = true
+    }
+
+    // ---- Up / Bırakma ----
+
+    private fun up(id: Long, x: Float, y: Float, t: Long) {
+        val touch = touches.remove(id) ?: return
+        touch.job?.cancel()
+        overlay.setPressed(touch.key, false)
+        if (overlay.preview.intValue == touch.key) overlay.preview.intValue = -1
+        when (touch.mode) {
+            Mode.KEY -> finishTap(touch)
+            Mode.POPUP -> {
+                val popup = overlay.popup
+                overlay.popup = null
+                if (popup != null) {
+                    val row = popup.rowAt(y)
+                    val text = popup.spec.rows[row][popup.colAt(x, row)]
+                    emit(KeyAction.Text(text))
+                }
+            }
+            Mode.SPACE_CURSOR -> overlay.cursorKey.intValue = -1
+            Mode.DELETE_SWIPE -> {
+                overlay.deleteKey.intValue = -1
+                overlay.deleteWords.intValue = 0
+                emit(if (touch.words > 0) KeyAction.DeleteWords(touch.words) else KeyAction.PreviewDeleteWords(0))
+            }
+            Mode.GLIDE -> {
+                val g = geometry
+                overlay.trail.add(x, y, t)
+                val path = overlay.trail.toPoints()
+                overlay.trail.reset()
+                overlay.glideActive.value = false
+                if (g != null) emit(KeyAction.Glide(path, g.glideKeys))
+            }
+            Mode.DELETE_REPEAT, Mode.DONE -> Unit
+        }
+    }
+
+    /** The plain tap of a key. / Tuşun düz dokunuşu. */
+    private fun finishTap(touch: Touch) {
+        val g = geometry ?: return
+        val key = g.keys.getOrNull(touch.key) ?: return
+        overlay.setPressed(touch.key, false)
+        if (overlay.preview.intValue == touch.key) overlay.preview.intValue = -1
+        tapAction(key)?.let(emit)
+    }
+
+    fun tapAction(key: KeyDef): KeyAction? = when (key.kind) {
+        KeyKind.CHAR -> KeyAction.Text(key.text)
+        KeyKind.SPACE -> KeyAction.Space
+        KeyKind.DELETE -> KeyAction.Backspace
+        KeyKind.ENTER -> KeyAction.Enter
+        KeyKind.SYMBOLS -> KeyAction.ShowPage(KeyPage.SYMBOLS_1)
+        KeyKind.SYMBOLS_2 -> KeyAction.ShowPage(KeyPage.SYMBOLS_2)
+        KeyKind.LETTERS -> KeyAction.ShowPage(KeyPage.LETTERS)
+        KeyKind.EMOJI -> KeyAction.OpenPanel(Panel.EMOJI)
+        KeyKind.LANGUAGE -> languageAction(settings, state)
+        KeyKind.SHIFT -> null
+    }
+
+    private companion object {
+        /** Movement (in key widths) that turns a letter press into glide. / Harf basışını glide'a çeviren hareket. */
+        const val GLIDE_START_KEYS = 0.9f
+    }
+}
+
+/**
+ * Globe: next language when the language key is on and there are several, otherwise next IME.
+ * Küre: dil tuşu açık ve birden çok dil varsa sonraki dil, yoksa sonraki klavye.
+ */
+internal fun languageAction(settings: KeyboardSettings, state: KeyboardState): KeyAction =
+    if (settings.showLanguageKey && settings.languages.size > 1) {
+        KeyAction.SwitchLanguage(null)
+    } else if (state.canSwitchIme) {
+        KeyAction.SwitchIme
+    } else {
+        KeyAction.SwitchLanguage(null)
+    }

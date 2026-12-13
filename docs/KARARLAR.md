@@ -34,3 +34,10 @@
 - `main`'e her push imzalı GitHub sürümü yayımlar (`.github/workflows/surum.yml`, `vX.Y.Z`, notlarda SHA-256). Anahtar launcher'la aynı (`RUBY_KEYSTORE_B64`).
 - **Güncellemeyi RUBY launcher yapar.** Klavyede INTERNET izni ve `core:update` yok. Launcher'ın güncelleme ekranı rubyboard sürümlerini de denetler, indirir, kurar.
 - Klavyedeki "Güncellemeler" satırı launcher'ı `com.shurai.ruby.action.SHOW_UPDATES` eylemiyle açar; launcher bu eylemi henüz dışa açmıyorsa launcher'ın ana ekranı açılır.
+
+## Kod yapısı (2026-12-13)
+
+- Modüller: `core:model` (sözleşmeler), `core:data` (ayarlar, pano, öğrenilenler, emoji), `core:dictionary` (öneri, düzeltme, glide), `feature:keyboard` (tuş alanı), `feature:panels` (şerit ve paneller), `feature:settings` (ayarlar), `app` (IME denetleyicisi ve servis).
+- Sözlük verisi FrequencyWords (CC-BY-SA 4.0), emoji verisi Unicode 18 + CLDR. Ayrıntı `docs/sozluk-verisi.md`.
+- Referans klavye FlorisBoard 0.5.2 (kullanıcının sevdiği); ayar listesi hedef olarak alındı.
+- Derleme yalnız `tools/gradle.sh` ile: flock ile tek derleme, 3 GB bellek kafesi.

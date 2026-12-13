@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Top strip and panel texts (English, default). / Üst şerit ve panel metinleri (İngilizce, varsayılan). -->
+<resources>
+    <!-- Toolbar / Araç çubuğu -->
+    <string name="panel_toolbar_clipboard">Clipboard</string>
+    <string name="panel_toolbar_text_edit">Text editing</string>
+    <string name="panel_toolbar_one_handed">One-handed mode</string>
+    <string name="panel_toolbar_emoji">Emoji</string>
+    <string name="panel_toolbar_undo">Undo</string>
+    <string name="panel_toolbar_redo">Redo</string>
+    <string name="panel_toolbar_settings">Settings</string>
+    <string name="panel_toolbar_voice">Voice typing</string>
+    <string name="panel_toolbar_incognito_on">Incognito mode on</string>
+    <string name="panel_toolbar_incognito_off">Incognito mode</string>
+    <string name="panel_toolbar_show">Show tools</string>
+    <string name="panel_toolbar_hide">Show suggestions</string>
+    <string name="panel_toolbar_languages">Languages</string>
+
+    <!-- Suggestions / Öneriler -->
+    <string name="panel_suggestion_verbatim">“%1$s”</string>
+    <string name="panel_suggestion_forget_hint">Long-press to forget a learned word</string>
+
+    <!-- Clipboard offer / Pano önerisi -->
+    <string name="panel_offer_paste">Paste %1$s</string>
+    <string name="panel_offer_dismiss">Dismiss</string>
+
+    <!-- Panel header / Panel başlığı -->
+    <string name="panel_back">Back to keyboard</string>
+    <string name="panel_title_emoji">Emoji</string>
+    <string name="panel_title_clipboard">Clipboard</string>
+    <string name="panel_title_text_edit">Text editing</string>
+    <string name="panel_title_languages">Languages</string>
+
+    <!-- Emoji -->
+    <string name="panel_emoji_search">Search emoji</string>
+    <string name="panel_emoji_search_close">Close search</string>
+    <string name="panel_emoji_no_results">No emoji found</string>
+    <string name="panel_emoji_loading">Loading emoji…</string>
+    <string name="panel_emoji_abc">ABC</string>
+    <string name="panel_emoji_backspace">Delete</string>
+    <string name="panel_emoji_tone_default">Default skin tone</string>
+    <string name="panel_emoji_cat_recent">Recently used</string>
+    <string name="panel_emoji_cat_smileys">Smileys &amp; emotion</string>
+    <string name="panel_emoji_cat_people">People &amp; body</string>
+    <string name="panel_emoji_cat_animals">Animals &amp; nature</string>
+    <string name="panel_emoji_cat_food">Food &amp; drink</string>
+    <string name="panel_emoji_cat_travel">Travel &amp; places</string>
+    <string name="panel_emoji_cat_activities">Activities</string>
+    <string name="panel_emoji_cat_objects">Objects</string>
+    <string name="panel_emoji_cat_symbols">Symbols</string>
+    <string name="panel_emoji_cat_flags">Flags</string>
+
+    <!-- Clipboard / Pano -->
+    <string name="panel_clip_pinned">Pinned</string>
+    <string name="panel_clip_recent">Recent</string>
+    <string name="panel_clip_recent_expiry">Recent · deleted after %1$s</string>
+    <string name="panel_clip_minutes_long">%1$d min</string>
+    <string name="panel_clip_hours_long">%1$d h</string>
+    <string name="panel_clip_empty_title">Nothing copied yet</string>
+    <string name="panel_clip_empty_body">Text you copy shows up here. Tap to paste, long-press to pin or delete. Pinned items stay until you remove them.</string>
+    <string name="panel_clip_off_title">Clipboard history is off</string>
+    <string name="panel_clip_off_body">Turn it on in Settings › Clipboard to keep what you copy. Pinned items still work.</string>
+    <string name="panel_clip_clear_all">Clear history</string>
+    <string name="panel_clip_clear_confirm">Clear history? Pinned items stay.</string>
+    <string name="panel_clip_clear_yes">Clear</string>
+    <string name="panel_clip_cancel">Cancel</string>
+    <string name="panel_clip_pin">Pin</string>
+    <string name="panel_clip_unpin">Unpin</string>
+    <string name="panel_clip_paste">Paste</string>
+    <string name="panel_clip_delete">Delete</string>
+    <string name="panel_clip_paste_code">Paste code %1$s</string>
+    <string name="panel_clip_now">now</string>
+    <string name="panel_clip_minutes">%1$d min</string>
+    <string name="panel_clip_hours">%1$d h</string>
+    <string name="panel_clip_days">%1$d d</string>
+    <string name="panel_clip_type_link">Link</string>
+    <string name="panel_clip_type_email">E-mail</string>
+    <string name="panel_clip_type_phone">Phone</string>
+    <string name="panel_clip_type_code">Code</string>
+    <string name="panel_clip_swipe_hint">Swipe to delete</string>
+
+    <!-- Text editing / Metin düzenleme -->
+    <string name="panel_edit_select">Select</string>
+    <string name="panel_edit_select_all">Select all</string>
+    <string name="panel_edit_cut">Cut</string>
+    <string name="panel_edit_copy">Copy</string>
+    <string name="panel_edit_paste">Paste</string>
+    <string name="panel_edit_line_start">Line start</string>
+    <string name="panel_edit_line_end">Line end</string>
+    <string name="panel_edit_left">Left</string>
+    <string name="panel_edit_right">Right</string>
+    <string name="panel_edit_up">Up</string>
+    <string name="panel_edit_down">Down</string>
+    <string name="panel_edit_backspace">Delete</string>
+
+    <!-- Languages / Diller -->
+    <string name="panel_lang_tr">Türkçe</string>
+    <string name="panel_lang_en">English</string>
+    <string name="panel_lang_layout_q">Q keyboard</string>
+    <string name="panel_lang_layout_f">F keyboard</string>
+    <string name="panel_lang_layout_qwerty">QWERTY</string>
+    <string name="panel_lang_settings">Language settings</string>
+    <string name="panel_lang_other_ime">Other keyboards</string>
+</resources>

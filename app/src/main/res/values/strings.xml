@@ -5,19 +5,5 @@
     <string name="subtype_tr">Turkish (Q)</string>
     <string name="subtype_en">English (US)</string>
 
-    <string name="key_space">Space</string>
-    <string name="key_backspace">Delete</string>
-    <string name="key_enter">Enter</string>
-    <string name="key_shift">Shift</string>
-
-    <string name="setup_title">Set up RUBY keyboard</string>
-    <string name="setup_enable">Enable keyboard</string>
-    <string name="setup_enable_desc">Turn on RUBY keyboard in system settings</string>
-    <string name="setup_choose">Choose as current keyboard</string>
-    <string name="setup_choose_desc">Switch to RUBY keyboard</string>
-    <string name="setup_try_hint">Try it here</string>
-    <string name="about_version">Version %1$s</string>
-    <string name="about_updates">Updates</string>
-    <string name="about_updates_desc">Through RUBY launcher · the keyboard never connects to the network</string>
     <string name="about_updates_missing">RUBY launcher is not installed</string>
 </resources>

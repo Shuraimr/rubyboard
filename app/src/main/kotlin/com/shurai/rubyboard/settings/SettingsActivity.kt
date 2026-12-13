@@ -1,8 +1,8 @@
-// Settings entry (app icon and the system's keyboard settings link). For now: setup steps, a test field,
-// version and the Updates row. The full settings list (Figma A01–A12) comes on top of this.
+// Settings entry (app icon and the system's keyboard settings link). Hosts feature:settings and does the
+// Android-only parts: setup status, IME picker, document picker for dictionary export/import, launcher updates.
 //
-// Ayarlar girişi (uygulama simgesi ve sistemin klavye ayarları bağlantısı). Şimdilik: kurulum adımları,
-// deneme alanı, sürüm ve Güncellemeler satırı. Tam ayar listesi (Figma A01–A12) bunun üstüne gelir.
+// Ayarlar girişi (uygulama simgesi ve sistemin klavye ayarları bağlantısı). feature:settings'i barındırır ve
+// Android'e özgü işleri yapar: kurulum durumu, IME seçici, sözlük dışa/içe aktarma için belge seçici, launcher güncellemesi.
 package com.shurai.rubyboard.settings
 
 import android.content.ActivityNotFoundException
@@ -13,105 +13,83 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import com.shurai.rubyboard.BuildConfig
 import com.shurai.rubyboard.R
-import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
+import com.shurai.rubyboard.core.data.DataGraph
+import com.shurai.rubyboard.feature.settings.RubyboardSettingsApp
+import com.shurai.rubyboard.feature.settings.SetupStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsActivity : ComponentActivity() {
+
+    private var setup by mutableStateOf(SetupStatus(imeEnabled = false, imeSelected = false))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val learned = DataGraph.learnedWords(this)
         setContent {
-            RubyTheme {
-                SettingsScreen()
+            val scope = rememberCoroutineScope()
+            val exportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json"),
+            ) { uri ->
+                if (uri != null) scope.launch {
+                    withContext(Dispatchers.IO) {
+                        contentResolver.openOutputStream(uri)?.use { learned.export(it) }
+                    }
+                }
             }
+            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) scope.launch {
+                    withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { learned.import(it) }
+                    }
+                }
+            }
+            RubyboardSettingsApp(
+                settingsRepository = DataGraph.settings(this),
+                learnedWords = learned,
+                clipboard = DataGraph.clipboard(this),
+                setup = setup,
+                onEnableIme = { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                onChooseIme = { getSystemService(InputMethodManager::class.java).showInputMethodPicker() },
+                onOpenLauncherUpdates = { openLauncherUpdates(this) },
+                onExportDictionary = { exportLauncher.launch("rubyboard-sozluk.json") },
+                onImportDictionary = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                versionName = BuildConfig.VERSION_NAME,
+            )
         }
     }
-}
 
-@Composable
-private fun SettingsScreen() {
-    val context = LocalContext.current
-    val colors = RubyTheme.colors
-    var trial by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.zemin)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.setup_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = colors.yazi,
-            modifier = Modifier.padding(vertical = 16.dp),
-        )
-        SettingsRow(stringResource(R.string.setup_enable), stringResource(R.string.setup_enable_desc)) {
-            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        }
-        SettingsRow(stringResource(R.string.setup_choose), stringResource(R.string.setup_choose_desc)) {
-            context.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
-        }
-        OutlinedTextField(
-            value = trial,
-            onValueChange = { trial = it },
-            label = { Text(stringResource(R.string.setup_try_hint)) },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        )
-        SettingsRow(
-            title = stringResource(R.string.about_updates),
-            description = stringResource(R.string.about_updates_desc),
-        ) { openLauncherUpdates(context) }
-        Text(
-            text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.yazi2,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+    override fun onResume() {
+        super.onResume()
+        refreshSetup()
     }
-}
 
-@Composable
-private fun SettingsRow(title: String, description: String, onClick: () -> Unit) {
-    val colors = RubyTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RubyTheme.corners.shape(16.dp))
-            .background(colors.yuzey2)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.yazi)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = colors.yazi2)
+    // The IME picker closes without resuming us, so focus changes refresh too. / IME seçici kapanınca da yenile.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshSetup()
+    }
+
+    private fun refreshSetup() {
+        lifecycleScope.launch {
+            val imm = getSystemService(InputMethodManager::class.java)
+            val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+            val current = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
+            setup = SetupStatus(imeEnabled = enabled, imeSelected = current.startsWith("$packageName/"))
+        }
     }
 }
 
@@ -123,7 +101,7 @@ private fun SettingsRow(title: String, description: String, onClick: () -> Unit)
  * Launcher'ın güncelleme ekranını açar; olmazsa launcher'ın kendisini açar.
  */
 private fun openLauncherUpdates(context: Context) {
-    val updates = Intent(ACTION_LAUNCHER_UPDATES).setPackage(LAUNCHER_PACKAGE)
+    val updates = Intent(ACTION_LAUNCHER_UPDATES).setPackage(LAUNCHER_PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(updates)
     } catch (_: ActivityNotFoundException) {

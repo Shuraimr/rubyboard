@@ -38,7 +38,13 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.model)
     implementation(projects.core.designsystem)
+    implementation(projects.core.data)
+    implementation(projects.core.dictionary)
+    implementation(projects.feature.keyboard)
+    implementation(projects.feature.panels)
+    implementation(projects.feature.settings)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

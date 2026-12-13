@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Üst şerit ve panel metinleri (Türkçe). / Top strip and panel texts (Turkish). -->
+<resources>
+    <string name="panel_toolbar_clipboard">Pano</string>
+    <string name="panel_toolbar_text_edit">Metin düzenleme</string>
+    <string name="panel_toolbar_one_handed">Tek elle mod</string>
+    <string name="panel_toolbar_emoji">Emoji</string>
+    <string name="panel_toolbar_undo">Geri al</string>
+    <string name="panel_toolbar_redo">Yinele</string>
+    <string name="panel_toolbar_settings">Ayarlar</string>
+    <string name="panel_toolbar_voice">Sesle yazma</string>
+    <string name="panel_toolbar_incognito_on">Gizli mod açık</string>
+    <string name="panel_toolbar_incognito_off">Gizli mod</string>
+    <string name="panel_toolbar_show">Araçları göster</string>
+    <string name="panel_toolbar_hide">Önerileri göster</string>
+    <string name="panel_toolbar_languages">Diller</string>
+
+    <string name="panel_suggestion_verbatim">“%1$s”</string>
+    <string name="panel_suggestion_forget_hint">Öğrenilen kelimeyi unutmak için uzun bas</string>
+
+    <string name="panel_offer_paste">%1$s yapıştır</string>
+    <string name="panel_offer_dismiss">Kapat</string>
+
+    <string name="panel_back">Klavyeye dön</string>
+    <string name="panel_title_emoji">Emoji</string>
+    <string name="panel_title_clipboard">Pano</string>
+    <string name="panel_title_text_edit">Metin düzenleme</string>
+    <string name="panel_title_languages">Diller</string>
+
+    <string name="panel_emoji_search">Emoji ara</string>
+    <string name="panel_emoji_search_close">Aramayı kapat</string>
+    <string name="panel_emoji_no_results">Emoji bulunamadı</string>
+    <string name="panel_emoji_loading">Emojiler yükleniyor…</string>
+    <string name="panel_emoji_abc">ABC</string>
+    <string name="panel_emoji_backspace">Sil</string>
+    <string name="panel_emoji_tone_default">Varsayılan ten rengi</string>
+    <string name="panel_emoji_cat_recent">Son kullanılanlar</string>
+    <string name="panel_emoji_cat_smileys">Yüzler ve duygular</string>
+    <string name="panel_emoji_cat_people">İnsanlar ve vücut</string>
+    <string name="panel_emoji_cat_animals">Hayvanlar ve doğa</string>
+    <string name="panel_emoji_cat_food">Yiyecek ve içecek</string>
+    <string name="panel_emoji_cat_travel">Seyahat ve yerler</string>
+    <string name="panel_emoji_cat_activities">Etkinlikler</string>
+    <string name="panel_emoji_cat_objects">Nesneler</string>
+    <string name="panel_emoji_cat_symbols">Semboller</string>
+    <string name="panel_emoji_cat_flags">Bayraklar</string>
+
+    <string name="panel_clip_pinned">Sabitlenenler</string>
+    <string name="panel_clip_recent">Son öğeler</string>
+    <string name="panel_clip_recent_expiry">Son öğeler · %1$s sonra silinir</string>
+    <string name="panel_clip_minutes_long">%1$d dakika</string>
+    <string name="panel_clip_hours_long">%1$d saat</string>
+    <string name="panel_clip_empty_title">Henüz bir şey kopyalanmadı</string>
+    <string name="panel_clip_empty_body">Kopyaladığın metinler burada görünür. Yapıştırmak için dokun, sabitlemek ya da silmek için uzun bas. Sabitlenenler sen silene kadar kalır.</string>
+    <string name="panel_clip_off_title">Pano geçmişi kapalı</string>
+    <string name="panel_clip_off_body">Kopyaladıklarını saklamak için Ayarlar › Pano\'dan aç. Sabitlenenler yine çalışır.</string>
+    <string name="panel_clip_clear_all">Geçmişi temizle</string>
+    <string name="panel_clip_clear_confirm">Geçmiş temizlensin mi? Sabitlenenler kalır.</string>
+    <string name="panel_clip_clear_yes">Temizle</string>
+    <string name="panel_clip_cancel">Vazgeç</string>
+    <string name="panel_clip_pin">Sabitle</string>
+    <string name="panel_clip_unpin">Sabitlemeyi kaldır</string>
+    <string name="panel_clip_paste">Yapıştır</string>
+    <string name="panel_clip_delete">Sil</string>
+    <string name="panel_clip_paste_code">Kodu yapıştır: %1$s</string>
+    <string name="panel_clip_now">şimdi</string>
+    <string name="panel_clip_minutes">%1$d dk</string>
+    <string name="panel_clip_hours">%1$d sa</string>
+    <string name="panel_clip_days">%1$d gün</string>
+    <string name="panel_clip_type_link">Bağlantı</string>
+    <string name="panel_clip_type_email">E-posta</string>
+    <string name="panel_clip_type_phone">Telefon</string>
+    <string name="panel_clip_type_code">Kod</string>
+    <string name="panel_clip_swipe_hint">Silmek için kaydır</string>
+
+    <string name="panel_edit_select">Seç</string>
+    <string name="panel_edit_select_all">Tümünü seç</string>
+    <string name="panel_edit_cut">Kes</string>
+    <string name="panel_edit_copy">Kopyala</string>
+    <string name="panel_edit_paste">Yapıştır</string>
+    <string name="panel_edit_line_start">Satır başı</string>
+    <string name="panel_edit_line_end">Satır sonu</string>
+    <string name="panel_edit_left">Sol</string>
+    <string name="panel_edit_right">Sağ</string>
+    <string name="panel_edit_up">Yukarı</string>
+    <string name="panel_edit_down">Aşağı</string>
+    <string name="panel_edit_backspace">Sil</string>
+
+    <string name="panel_lang_tr">Türkçe</string>
+    <string name="panel_lang_en">English</string>
+    <string name="panel_lang_layout_q">Q klavye</string>
+    <string name="panel_lang_layout_f">F klavye</string>
+    <string name="panel_lang_layout_qwerty">QWERTY</string>
+    <string name="panel_lang_settings">Dil ayarları</string>
+    <string name="panel_lang_other_ime">Diğer klavyeler</string>
+</resources>

@@ -24,4 +24,5 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "rubyboard"
 
 include(":app")
-include(":core:designsystem")
+include(":core:model", ":core:designsystem", ":core:data", ":core:dictionary")
+include(":feature:keyboard", ":feature:panels", ":feature:settings")

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Key area strings (accessibility and labels). / Tuş alanı metinleri (erişilebilirlik ve etiketler). -->
+<resources>
+    <string name="kb_key_shift">Shift</string>
+    <string name="kb_key_shift_on">Shift on</string>
+    <string name="kb_key_caps_lock">Caps lock</string>
+    <string name="kb_key_delete">Delete</string>
+    <string name="kb_key_enter">Enter</string>
+    <string name="kb_key_search">Search</string>
+    <string name="kb_key_send">Send</string>
+    <string name="kb_key_go">Go</string>
+    <string name="kb_key_next">Next</string>
+    <string name="kb_key_previous">Previous</string>
+    <string name="kb_key_done">Done</string>
+    <string name="kb_key_space">Space</string>
+    <string name="kb_key_symbols">Symbols</string>
+    <string name="kb_key_more_symbols">More symbols</string>
+    <string name="kb_key_letters">Letters</string>
+    <string name="kb_key_emoji">Emoji</string>
+    <string name="kb_key_language">Switch language</string>
+    <string name="kb_one_handed_full">Full size keyboard</string>
+    <string name="kb_one_handed_switch">Move keyboard to the other side</string>
+    <string name="kb_cursor">Cursor</string>
+    <!-- Language names are always native. / Dil adları hep kendi dilinde. -->
+    <string name="kb_lang_tr" translatable="false">Türkçe</string>
+    <string name="kb_lang_en" translatable="false">English</string>
+    <plurals name="kb_delete_words">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+</resources>
