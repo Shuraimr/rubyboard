@@ -5,12 +5,22 @@
 package com.shurai.rubyboard.feature.keyboard
 
 import android.content.res.Resources
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,6 +30,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
@@ -31,9 +44,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.rubyboard.core.designsystem.icon.KeyboardIcons
@@ -45,6 +58,7 @@ import com.shurai.rubyboard.core.model.ShiftState
 import com.shurai.rubyboard.feature.keyboard.layout.KeyDef
 import com.shurai.rubyboard.feature.keyboard.layout.KeyKind
 import com.shurai.rubyboard.feature.keyboard.layout.KeyStyle
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
 
 /** Localised labels, resolved once per composition. / Yerelleştirilmiş etiketler, kompozisyonda bir kez. */
@@ -119,6 +133,10 @@ private fun enterDescription(kind: EnterKind, t: KeyTexts): String = when (kind)
     EnterKind.DONE -> t.done
 }
 
+/** Press scale (≈0.96) and the most a wide key may shrink. / Basış ölçeği (≈0,96) ve geniş tuşun en çok küçülmesi. */
+private const val PRESS_SCALE = 0.04f
+private val MAX_PRESS_SHRINK = 4.dp
+
 @Composable
 internal fun KeyView(
     key: KeyDef,
@@ -131,11 +149,14 @@ internal fun KeyView(
     language: Language,
     keyBorders: Boolean,
     texts: KeyTexts,
+    fontFamily: FontFamily,
+    labelScale: Float,
+    surfaceAlpha: Float,
+    animate: Boolean,
     onA11yClick: () -> Unit,
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
-    val fontFamily = MaterialTheme.typography.bodyLarge.fontFamily
     val measurer = rememberTextMeasurer(cacheSize = 4)
 
     val icon: ImageVector? = when (key.kind) {
@@ -152,6 +173,20 @@ internal fun KeyView(
         else -> null
     }
     val painter = icon?.let { rememberVectorPainter(it) }
+
+    // Icon crossfade/morph (shift states, enter kind). A new Animatable per icon starts at 0 in the very
+    // frame the icon changes, so the new icon never flashes at full strength first.
+    // Simge geçişi (shift durumları, giriş türü). Her simgeye yeni Animatable, simgenin değiştiği karede 0'dan
+    // başlar; yeni simge önce tam görünüp sönmez.
+    val lastIcon = remember { arrayOfNulls<ImageVector>(1).also { it[0] = icon } }
+    val previousIcon = remember(icon) { lastIcon[0].takeIf { it != icon } }
+    SideEffect { lastIcon[0] = icon }
+    val previousPainter = previousIcon?.let { rememberVectorPainter(it) }
+    val iconMorph = remember(icon) { Animatable(if (animate && previousIcon != null) 0f else 1f) }
+    LaunchedEffect(iconMorph) {
+        if (iconMorph.value < 1f) iconMorph.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+    }
+
     val isSpaceBar = key.kind == KeyKind.SPACE && key.style == KeyStyle.SPACE
     val chevronLeft = if (isSpaceBar) rememberVectorPainter(KeyboardIcons.ChevronLeft) else null
     val chevronRight = if (isSpaceBar) rememberVectorPainter(KeyboardIcons.ChevronRight) else null
@@ -179,20 +214,27 @@ internal fun KeyView(
         KeyKind.LANGUAGE -> texts.language
     }
 
-    // Colours by Figma variant; caps lock uses the active (vurgu) look.
-    // Renkler Figma türüne göre; Caps Lock etkin (vurgu) görünümü kullanır.
+    // Colours by Figma variant; caps lock uses the active (vurgu) look. Over a background image the key
+    // surfaces take the user's opacity; text and icons stay solid.
+    // Renkler Figma türüne göre; Caps Lock etkin (vurgu) görünümü kullanır. Resim arka planında tuş yüzeyleri
+    // kullanıcının opaklığını alır; yazı ve simgeler tam kalır.
     val capsActive = key.kind == KeyKind.SHIFT && shift == ShiftState.CAPS_LOCK
-    val bg: Color
-    val fg: Color
+    val bgTarget: Color
+    val fgTarget: Color
     val bgPressed: Color
     val fgPressed: Color
     when {
-        capsActive -> { bg = colors.vurgu; fg = colors.vurguUstu; bgPressed = colors.ton; fgPressed = colors.tonUstu }
-        key.style == KeyStyle.LETTER -> { bg = colors.yuzey3; fg = colors.yazi; bgPressed = colors.ton; fgPressed = colors.tonUstu }
-        key.style == KeyStyle.FUNCTION -> { bg = colors.ton; fg = colors.tonUstu; bgPressed = colors.vurgu; fgPressed = colors.vurguUstu }
-        key.style == KeyStyle.ENTER -> { bg = colors.vurgu; fg = colors.vurguUstu; bgPressed = colors.ton; fgPressed = colors.tonUstu }
-        else -> { bg = colors.yuzey3; fg = colors.yazi2; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        capsActive -> { bgTarget = colors.vurgu; fgTarget = colors.vurguUstu; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        key.style == KeyStyle.LETTER -> { bgTarget = colors.yuzey3; fgTarget = colors.yazi; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        key.style == KeyStyle.FUNCTION -> { bgTarget = colors.ton; fgTarget = colors.tonUstu; bgPressed = colors.vurgu; fgPressed = colors.vurguUstu }
+        key.style == KeyStyle.ENTER -> { bgTarget = colors.vurgu; fgTarget = colors.vurguUstu; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        else -> { bgTarget = colors.yuzey3; fgTarget = colors.yazi2; bgPressed = colors.ton; fgPressed = colors.tonUstu }
     }
+    // Only shift changes its resting colours at runtime (caps lock), so only it animates them.
+    // Dinlenme rengini çalışırken yalnız shift değiştirir (Caps Lock); yalnız o canlandırır.
+    val colorSpec: AnimationSpec<Color> = if (animate) tween(180) else snap()
+    val bgState: State<Color>? = if (key.kind == KeyKind.SHIFT) animateColorAsState(bgTarget, colorSpec, label = "shiftBg") else null
+    val fgState: State<Color>? = if (key.kind == KeyKind.SHIFT) animateColorAsState(fgTarget, colorSpec, label = "shiftFg") else null
     val hintColor = colors.yazi2
     val border = colors.kenar
     val showBorder = keyBorders
@@ -201,17 +243,52 @@ internal fun KeyView(
     val vurgu = colors.vurgu
     val vurguUstu = colors.vurguUstu
 
-    val labelStyle = remember(key.style, label, fontFamily) {
-        val (size: TextUnit, weight: FontWeight) = when {
-            key.style == KeyStyle.SPACE -> 13.sp to FontWeight.Medium
-            key.style == KeyStyle.FUNCTION -> 15.sp to FontWeight.Medium
-            label.length > 2 -> 15.sp to FontWeight.Medium
-            else -> 21.sp to FontWeight.Normal
+    // Press motion: colour comes on with the touch (same frame), fades out on release; the scale dips
+    // with a stiff spring and springs back softly. Only this key's layer/draw updates per frame.
+    // Basış hareketi: renk dokunuşla aynı karede gelir, bırakınca söner; ölçek sert yayla iner, yumuşak yayla
+    // döner. Karede yalnız bu tuşun katmanı/çizimi güncellenir.
+    val press = remember { Animatable(0f) }
+    LaunchedEffect(pressed, animate) {
+        snapshotFlow { pressed.value }.collectLatest { down ->
+            when {
+                !animate -> press.snapTo(if (down) 1f else 0f)
+                down -> press.animateTo(1f, spring(dampingRatio = 1f, stiffness = 3800f))
+                else -> press.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 700f))
+            }
         }
-        TextStyle(fontFamily = fontFamily, fontSize = size, fontWeight = weight)
     }
-    val hintStyle = remember(fontFamily) { TextStyle(fontFamily = fontFamily, fontSize = 9.sp, fontWeight = FontWeight.Medium) }
-    val cursorStyle = remember(fontFamily) { TextStyle(fontFamily = fontFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+
+    // Space cursor-slide / delete-swipe look fades in and out. / Boşluk imleci / silme kaydırması görünümü süzülür.
+    val hasMode = isSpaceBar || key.kind == KeyKind.DELETE
+    val mode: Animatable<Float, AnimationVector1D>? = if (hasMode) remember { Animatable(0f) } else null
+    if (mode != null) {
+        LaunchedEffect(index, animate, isSpaceBar) {
+            snapshotFlow {
+                if (isSpaceBar) overlay.cursorKey.intValue == index else overlay.deleteKey.intValue == index
+            }.collectLatest { on ->
+                val target = if (on) 1f else 0f
+                if (animate) mode.animateTo(target, tween(if (on) 140 else 120)) else mode.snapTo(target)
+            }
+        }
+    }
+
+    val labelStyle = remember(key.style, label, fontFamily, labelScale) {
+        val (size: Float, weight: FontWeight) = when {
+            key.style == KeyStyle.SPACE -> SPACE_LABEL_SP to FontWeight.Medium
+            key.style == KeyStyle.FUNCTION -> FUNCTION_LABEL_SP to FontWeight.Medium
+            label.length > 2 -> FUNCTION_LABEL_SP to FontWeight.Medium
+            else -> LETTER_LABEL_SP to FontWeight.Normal
+        }
+        TextStyle(fontFamily = fontFamily, fontSize = (size * labelScale).sp, fontWeight = weight)
+    }
+    // Hints follow the scale only half-way so they stay small. / İpuçları ölçeği yarı izler, küçük kalır.
+    val hintScale = 1f + (labelScale - 1f) / 2f
+    val hintStyle = remember(fontFamily, hintScale) {
+        TextStyle(fontFamily = fontFamily, fontSize = (HINT_LABEL_SP * hintScale).sp, fontWeight = FontWeight.Medium)
+    }
+    val cursorStyle = remember(fontFamily, labelScale) {
+        TextStyle(fontFamily = fontFamily, fontSize = (SPACE_LABEL_SP * labelScale).sp, fontWeight = FontWeight.Medium)
+    }
 
     Spacer(
         Modifier
@@ -220,69 +297,94 @@ internal fun KeyView(
                 role = Role.Button
                 onClick { onA11yClick(); true }
             }
+            .graphicsLayer {
+                val p = press.value
+                val w = size.width
+                val shrinkX = if (w > 0f) min(PRESS_SCALE, MAX_PRESS_SHRINK.toPx() / w) else PRESS_SCALE
+                scaleX = 1f - shrinkX * p
+                scaleY = 1f - PRESS_SCALE * p
+            }
             .drawWithCache {
                 val radius = if (key.style == KeyStyle.ENTER) {
                     min(size.width, size.height) / 2f * corners.scale
                 } else {
-                    corners.dp(8.dp).toPx()
+                    corners.dp(9.dp).toPx()
                 }
                 val cornerRadius = CornerRadius(radius)
                 val labelLayout = if (label.isNotEmpty()) measurer.measure(label, labelStyle) else null
                 val hintLayout = key.hint?.let { measurer.measure(it, hintStyle) }
                 val cursorLayout = if (isSpaceBar) measurer.measure(texts.cursor, cursorStyle) else null
-                val iconSize = 22.dp.toPx()
-                val chevronSize = 18.dp.toPx()
-                val hintInset = 3.dp.toPx()
+                val iconSize = (24.dp * hintScale).toPx()
+                val chevronSize = 20.dp.toPx()
+                val hintInset = 3.5.dp.toPx()
                 val labelShift = if (key.hint != null) 2.dp.toPx() else 0f
+                val chevronTravel = 6.dp.toPx()
                 val stroke = Stroke(width = 1.dp.toPx())
-                val tintNormal = ColorFilter.tint(fg)
-                val tintPressed = ColorFilter.tint(fgPressed)
-                val tintActive = ColorFilter.tint(vurguUstu)
-                val tintTon = ColorFilter.tint(tonUstu)
+                fun surface(c: Color) = c.copy(alpha = c.alpha * surfaceAlpha)
+                val bgPressedS = surface(bgPressed)
+                val tonS = surface(ton)
+                val vurguS = surface(vurgu)
+                val borderS = surface(border)
                 onDrawBehind {
-                    val isPressed = pressed.value
-                    val cursorMode = isSpaceBar && overlay.cursorKey.intValue == index
-                    val deleting = key.kind == KeyKind.DELETE && overlay.deleteKey.intValue == index
-                    val background: Color
-                    val content: Color
-                    val filter: ColorFilter
-                    when {
-                        deleting -> { background = vurgu; content = vurguUstu; filter = tintActive }
-                        cursorMode -> { background = ton; content = tonUstu; filter = tintTon }
-                        isPressed -> { background = bgPressed; content = fgPressed; filter = tintPressed }
-                        else -> { background = bg; content = fg; filter = tintNormal }
-                    }
+                    val bg = surface(bgState?.value ?: bgTarget)
+                    val fg = fgState?.value ?: fgTarget
+                    // Touch-down shows at once; release fades with the spring. / Basış hemen, bırakış yayla söner.
+                    val p = if (pressed.value) 1f else press.value.coerceIn(0f, 1f)
+                    val m = mode?.value?.coerceIn(0f, 1f) ?: 0f
+                    val modeBg = if (key.kind == KeyKind.DELETE) vurguS else tonS
+                    val modeFg = if (key.kind == KeyKind.DELETE) vurguUstu else tonUstu
+                    val background = lerp(lerp(bg, bgPressedS, p), modeBg, m)
+                    val content = lerp(lerp(fg, fgPressed, p), modeFg, m)
+                    val filter = ColorFilter.tint(content)
                     drawRoundRect(background, cornerRadius = cornerRadius)
-                    if (showBorder) drawRoundRect(border, cornerRadius = cornerRadius, style = stroke)
+                    if (showBorder) drawRoundRect(borderS, cornerRadius = cornerRadius, style = stroke)
 
-                    if (cursorMode && cursorLayout != null && chevronLeft != null && chevronRight != null) {
-                        // "‹ Cursor ›" while sliding the space bar (Figma K10).
-                        // Boşlukta kaydırırken "‹ İmleç ›" (Figma K10).
+                    val normalAlpha = if (isSpaceBar) 1f - m else 1f
+                    if (isSpaceBar && m > 0f && cursorLayout != null && chevronLeft != null && chevronRight != null) {
+                        // "‹ Cursor ›" while sliding the space bar (Figma K10); chevrons slide out from the centre.
+                        // Boşlukta kaydırırken "‹ İmleç ›" (Figma K10); oklar ortadan dışa kayar.
                         val cy = (size.height - chevronSize) / 2f
-                        val side = 10.dp.toPx()
-                        translate(side, cy) { with(chevronLeft) { draw(Size(chevronSize, chevronSize), colorFilter = filter) } }
+                        val side = 10.dp.toPx() + chevronTravel * (1f - m)
+                        translate(side, cy) { with(chevronLeft) { draw(Size(chevronSize, chevronSize), alpha = m, colorFilter = filter) } }
                         translate(size.width - side - chevronSize, cy) {
-                            with(chevronRight) { draw(Size(chevronSize, chevronSize), colorFilter = filter) }
+                            with(chevronRight) { draw(Size(chevronSize, chevronSize), alpha = m, colorFilter = filter) }
                         }
                         drawText(
                             cursorLayout,
                             color = content,
+                            alpha = m,
                             topLeft = Offset(
                                 (size.width - cursorLayout.size.width) / 2f,
                                 (size.height - cursorLayout.size.height) / 2f,
                             ),
                         )
-                        return@onDrawBehind
                     }
+                    if (normalAlpha <= 0f) return@onDrawBehind
                     if (painter != null) {
-                        translate((size.width - iconSize) / 2f, (size.height - iconSize) / 2f) {
-                            with(painter) { draw(Size(iconSize, iconSize), colorFilter = filter) }
+                        val k = iconMorph.value
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        if (previousPainter != null && k < 1f) {
+                            // Old icon shrinks away while the new one grows in. / Eski simge küçülerek, yenisi büyüyerek.
+                            val s = 1f - 0.2f * k
+                            withTransform({ scale(s, s, Offset(cx, cy)) }) {
+                                translate(cx - iconSize / 2f, cy - iconSize / 2f) {
+                                    with(previousPainter) { draw(Size(iconSize, iconSize), alpha = 1f - k, colorFilter = filter) }
+                                }
+                            }
+                        }
+                        val s = 0.8f + 0.2f * k
+                        withTransform({ scale(s, s, Offset(cx, cy)) }) {
+                            translate(cx - iconSize / 2f, cy - iconSize / 2f) {
+                                with(painter) { draw(Size(iconSize, iconSize), alpha = k * normalAlpha, colorFilter = filter) }
+                            }
                         }
                     }
                     if (labelLayout != null) {
                         drawText(
                             labelLayout,
                             color = content,
+                            alpha = normalAlpha,
                             topLeft = Offset(
                                 (size.width - labelLayout.size.width) / 2f,
                                 (size.height - labelLayout.size.height) / 2f + labelShift,
@@ -292,7 +394,7 @@ internal fun KeyView(
                     if (hintLayout != null) {
                         drawText(
                             hintLayout,
-                            color = if (isPressed) content else hintColor,
+                            color = lerp(hintColor, content, p),
                             topLeft = Offset(size.width - hintLayout.size.width - hintInset, hintInset),
                         )
                     }

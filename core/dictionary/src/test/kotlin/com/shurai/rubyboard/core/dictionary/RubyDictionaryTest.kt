@@ -193,6 +193,114 @@ class RubyDictionaryTest {
         assertTrue("avg $avgMs ms", avgMs < 20.0)
     }
 
+    // ---- Next-letter distribution / Sonraki harf dağılımı ----
+
+    private fun next(lang: Language, prefix: String, prev: String? = null) = dict.nextCharProbabilities(lang, prefix, prev)
+
+    private fun assertDistribution(m: Map<Char, Float>) {
+        assertTrue(m.isNotEmpty())
+        assertTrue(m.size <= 12)
+        assertEquals(1f, m.values.sum(), 0.001f)
+        for ((c, p) in m) {
+            assertTrue("$c", c.isLetter() && c == c.lowercaseChar())
+            assertTrue("$c $p", p >= 0.01f)
+        }
+    }
+
+    @Test
+    fun nextCharFollowsFrequentWords() {
+        val merh = next(Language.TR, "merh")
+        println("merh: $merh")
+        assertDistribution(merh)
+        assertTrue(merh.getValue('a') > 0.9f)
+        // Turkish-aware lowercasing of the prefix. / Önek Türkçe kurallarla küçültülür.
+        assertEquals(merh, next(Language.TR, "MERH"))
+
+        val gu = next(Language.TR, "gü")
+        println("gü: $gu")
+        assertDistribution(gu)
+        assertEquals('n', gu.maxByOrNull { it.value }!!.key)
+        assertTrue(gu.getValue('n') > 0.3f)
+
+        val th = next(Language.EN, "th")
+        assertEquals('e', th.maxByOrNull { it.value }!!.key)
+    }
+
+    @Test
+    fun nextCharEmptyPrefixIsFirstLetters() {
+        val tr = next(Language.TR, "")
+        println("tr first: $tr")
+        assertDistribution(tr)
+        assertTrue(tr.size >= 8)
+        assertTrue(tr.values.max() < 0.4f)
+        for (c in "bkg") assertTrue("$c", (tr[c] ?: 0f) > 0.03f)
+        val en = next(Language.EN, "")
+        assertDistribution(en)
+        assertTrue((en['t'] ?: 0f) > 0.05f)
+    }
+
+    @Test
+    fun nextCharUnknownOrSymbolsIsEmpty() {
+        assertTrue(next(Language.TR, "qxzq").isEmpty())
+        assertTrue(next(Language.EN, "zzqx").isEmpty())
+        assertTrue(next(Language.TR, "mer1").isEmpty())
+        assertTrue(next(Language.TR, "a.b").isEmpty())
+        assertTrue(next(Language.TR, "merhaba ").isEmpty())
+    }
+
+    @Test
+    fun nextCharRespectsLearningAndForgetting() {
+        // A learned word that the dictionary lacks opens its path. / Sözlükte olmayan öğrenilmiş kelime yolunu açar.
+        assertTrue(next(Language.TR, "rubyb").isEmpty())
+        repeat(3) { dict.learn(Language.TR, "rubyboard", null) }
+        assertEquals(1f, next(Language.TR, "rubyb")['o'] ?: 0f, 0.001f)
+
+        // Forgetting "merhaba" removes most of 'a' after "merh". / "merhaba" unutulunca "merh"ten sonra 'a' düşer.
+        val before = next(Language.TR, "merh")['a'] ?: 0f
+        dict.forget(Language.TR, "merhaba")
+        val after = next(Language.TR, "merh")['a'] ?: 0f
+        println("merh a: $before -> $after")
+        assertTrue(after < before)
+    }
+
+    @Test
+    fun nextCharBigramBoost() {
+        val base = next(Language.TR, "k", "sade")['a'] ?: 0f
+        repeat(4) { dict.learn(Language.TR, "kahve", "sade") }
+        // Remove the unigram effect by comparing against no previous word. / Tekli etkiyi ayırmak için öncesiz kıyas.
+        val noPrev = next(Language.TR, "k")['a'] ?: 0f
+        val withPrev = next(Language.TR, "k", "sade")['a'] ?: 0f
+        println("k a: base=$base noPrev=$noPrev withPrev=$withPrev")
+        assertTrue(withPrev > noPrev + 0.1f)
+        assertTrue(withPrev > base)
+        // Empty prefix: first letters after "sade" lean to 'k'. / Boş önek: "sade"den sonra ilk harf 'k'ye kayar.
+        val first = next(Language.TR, "", "sade")
+        assertEquals('k', first.maxByOrNull { it.value }!!.key)
+    }
+
+    @Test
+    fun nextCharRespectsBlocklist() {
+        val blockedFirst = next(Language.TR, "am")
+        dict.setBlockOffensive(false)
+        val open = next(Language.TR, "am")
+        println("am blocked=$blockedFirst open=$open")
+        // "amı*" style stems are blocked: their letters lose mass. / Engelli gövdelerin harfleri kütle kaybeder.
+        assertTrue(blockedFirst.values.sum() > 0.99f)
+        assertTrue((blockedFirst['ı'] ?: 0f) < (open['ı'] ?: 0f))
+    }
+
+    @Test
+    fun nextCharIsFast() {
+        val prefixes = listOf("", "m", "me", "mer", "merh", "g", "gü", "gün", "k", "ka", "kal", "bu", "te", "s", "ol")
+        repeat(200) { for (p in prefixes) dict.nextCharProbabilities(Language.TR, p, "ve") }
+        val rounds = 500
+        val start = System.nanoTime()
+        repeat(rounds) { for (p in prefixes) dict.nextCharProbabilities(Language.TR, p, "ve") }
+        val avgMs = (System.nanoTime() - start) / 1e6 / (rounds * prefixes.size)
+        println("nextChar avg ms: $avgMs")
+        assertTrue("avg $avgMs ms", avgMs < 1.0)
+    }
+
     companion object {
         private lateinit var shared: RubyDictionary
         private val ASSETS = File("../../app/src/main/assets/dict")

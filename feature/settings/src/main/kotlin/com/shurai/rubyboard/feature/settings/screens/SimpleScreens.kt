@@ -285,6 +285,19 @@ internal fun CorrectionScreen(controller: SettingsController, onBack: () -> Unit
             }
         }
         item { FootNote(stringResource(R.string.set_correction_footnote)) }
+        item { GroupHeader(stringResource(R.string.set_touch_header)) }
+        item {
+            GroupCard {
+                row {
+                    SwitchRow(
+                        stringResource(R.string.set_adaptive_hitbox), s.adaptiveHitbox,
+                        { v -> controller.set { it.copy(adaptiveHitbox = v) } },
+                        RubyIcons.TouchApp, stringResource(R.string.set_adaptive_hitbox_summary),
+                    )
+                }
+            }
+        }
+        item { FootNote(stringResource(R.string.set_adaptive_hitbox_footnote)) }
     }
 }
 

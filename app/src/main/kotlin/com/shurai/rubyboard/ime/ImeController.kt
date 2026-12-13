@@ -99,7 +99,7 @@ internal class ImeController(
                 incognito = incognito(),
             )
         }
-        if (languageChanged) refreshSuggestions()
+        if (languageChanged) refreshSuggestions() else refreshNextChars()
     }
 
     fun onStartInput(info: EditorInfo, restarting: Boolean) {
@@ -168,7 +168,10 @@ internal class ImeController(
                 it.copy(shift = if (it.shift == ShiftState.OFF) ShiftState.ONCE else ShiftState.OFF)
             }
             KeyAction.CapsLock -> _state.update { it.copy(shift = ShiftState.CAPS_LOCK) }
-            is KeyAction.ShowPage -> _state.update { it.copy(page = action.page) }
+            is KeyAction.ShowPage -> {
+                _state.update { it.copy(page = action.page) }
+                refreshNextChars()
+            }
             is KeyAction.SwitchLanguage -> switchLanguage(action.language)
             KeyAction.SwitchIme -> host.switchIme()
             KeyAction.HideKeyboard -> host.hideKeyboard()
@@ -602,7 +605,7 @@ internal class ImeController(
             else -> st.strip
         }
         _state.update { it.copy(strip = strip) }
-        if (composing.isEmpty() && st.panel == null && predictionsAllowed()) refreshSuggestions()
+        if (composing.isEmpty() && st.panel == null && predictionsAllowed()) refreshSuggestions() else refreshNextChars()
     }
 
     private fun suggestionsAllowed(): Boolean =
@@ -610,7 +613,34 @@ internal class ImeController(
 
     private fun predictionsAllowed(): Boolean = suggestionsAllowed() && settings.nextWordPrediction && !incognito()
 
+    private var nextCharJob: Job? = null
+
+    /**
+     * Adaptive hit areas: next-letter probabilities for the keyboard, computed off the main thread after each change.
+     * Uyarlanır dokunma alanı: klavye için sonraki harf olasılıkları, her değişiklikten sonra ana iş parçacığı dışında.
+     */
+    private fun refreshNextChars() {
+        nextCharJob?.cancel()
+        val st = _state.value
+        val enabled = settings.adaptiveHitbox && st.page == KeyPage.LETTERS && st.panel == null &&
+            st.emojiSearchQuery == null && canCompose()
+        if (!enabled) {
+            if (st.nextCharWeights.isNotEmpty()) _state.update { it.copy(nextCharWeights = emptyMap()) }
+            return
+        }
+        val prefix = composing.toString()
+        val language = settings.activeLanguage
+        val previous = previousWordForContext()
+        nextCharJob = scope.launch {
+            val weights = withContext(engineDispatcher) {
+                if (!engine.isLoaded(language)) emptyMap() else engine.nextCharProbabilities(language, prefix, previous)
+            }
+            if (prefix == composing.toString()) _state.update { it.copy(nextCharWeights = weights) }
+        }
+    }
+
     private fun refreshSuggestions() {
+        refreshNextChars()
         suggestJob?.cancel()
         if (!suggestionsAllowed() || _state.value.panel != null) {
             if (_state.value.panel == null) _state.update { it.copy(strip = stripWhenIdle()) }

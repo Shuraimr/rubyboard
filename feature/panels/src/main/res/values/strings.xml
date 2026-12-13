@@ -15,10 +15,15 @@
     <string name="panel_toolbar_show">Show tools</string>
     <string name="panel_toolbar_hide">Show suggestions</string>
     <string name="panel_toolbar_languages">Languages</string>
+    <string name="panel_toolbar_hide_keyboard">Hide keyboard</string>
+    <string name="panel_toolbar_clipboard_new">Clipboard, new item</string>
+    <string name="panel_incognito_badge">Incognito</string>
 
     <!-- Suggestions / Öneriler -->
     <string name="panel_suggestion_verbatim">“%1$s”</string>
     <string name="panel_suggestion_forget_hint">Long-press to forget a learned word</string>
+    <string name="panel_suggestion_forget_question">Forget “%1$s”?</string>
+    <string name="panel_suggestion_forget">Forget</string>
 
     <!-- Clipboard offer / Pano önerisi -->
     <string name="panel_offer_paste">Paste %1$s</string>
@@ -77,6 +82,7 @@
     <string name="panel_clip_type_email">E-mail</string>
     <string name="panel_clip_type_phone">Phone</string>
     <string name="panel_clip_type_code">Code</string>
+    <string name="panel_clip_pinned_badge">Pinned</string>
     <string name="panel_clip_swipe_hint">Swipe to delete</string>
 
     <!-- Text editing / Metin düzenleme -->

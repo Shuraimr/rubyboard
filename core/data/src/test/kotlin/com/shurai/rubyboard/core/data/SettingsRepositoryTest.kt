@@ -3,6 +3,9 @@ package com.shurai.rubyboard.core.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import com.shurai.rubyboard.core.model.ColorSchemeId
+import com.shurai.rubyboard.core.model.KeyboardBackground
+import com.shurai.rubyboard.core.model.KeyboardFont
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.Language
 import com.shurai.rubyboard.core.model.OneHandedMode
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -51,6 +55,9 @@ class SettingsRepositoryTest {
             learnWords = false, blockOffensive = false, haptics = false, hapticStrength = 80, keySound = true,
             soundVolume = 10, clipboardHistory = false, clipboardSuggestion = false, clipboardExpiryMinutes = 20,
             clipboardMaxItems = 20, alwaysIncognito = true,
+            colorScheme = ColorSchemeId.LAVANTA, font = KeyboardFont.MAPLE_MONO, labelScalePercent = 120,
+            background = KeyboardBackground.IMAGE, backgroundImagePath = "/data/user/0/x/files/bg/a.jpg",
+            backgroundDimPercent = 60, keyOpacityPercent = 50, animations = false, adaptiveHitbox = true,
         )
         val ds = store()
         DataStoreSettingsRepository(ds).update { custom }
@@ -73,6 +80,40 @@ class SettingsRepositoryTest {
         assertEquals(0, s.clipboardExpiryMinutes)
     }
 
+    @Test fun updateClampsAppearanceValues() = runBlocking {
+        val repo = DataStoreSettingsRepository(store())
+        repo.update {
+            it.copy(labelScalePercent = 10, backgroundDimPercent = 95, keyOpacityPercent = 5,
+                background = KeyboardBackground.IMAGE, backgroundImagePath = "/x.png")
+        }
+        var s = repo.settings.first()
+        assertEquals(80, s.labelScalePercent)
+        assertEquals(80, s.backgroundDimPercent)
+        assertEquals(40, s.keyOpacityPercent)
+        repo.update { it.copy(labelScalePercent = 500, backgroundDimPercent = -1, keyOpacityPercent = 101) }
+        s = repo.settings.first()
+        assertEquals(130, s.labelScalePercent)
+        assertEquals(0, s.backgroundDimPercent)
+        assertEquals(100, s.keyOpacityPercent)
+    }
+
+    @Test fun imageWithoutPathFallsBackToTheme() = runBlocking {
+        val repo = DataStoreSettingsRepository(store())
+        repo.update { it.copy(background = KeyboardBackground.IMAGE, backgroundImagePath = "  ") }
+        val s = repo.settings.first()
+        assertEquals(KeyboardBackground.THEME, s.background)
+        assertNull(s.backgroundImagePath)
+    }
+
+    @Test fun removingImageClearsStoredPath() = runBlocking {
+        val ds = store()
+        val repo = DataStoreSettingsRepository(ds)
+        repo.update { it.copy(background = KeyboardBackground.IMAGE, backgroundImagePath = "/a.jpg") }
+        repo.update { it.copy(background = KeyboardBackground.THEME, backgroundImagePath = null) }
+        assertNull(ds.data.first()[SettingsKeys.backgroundImagePath])
+        assertNull(DataStoreSettingsRepository(ds).settings.first().backgroundImagePath)
+    }
+
     @Test fun brokenStoredValuesFallBack() = runBlocking {
         val ds = store()
         ds.edit {
@@ -81,6 +122,11 @@ class SettingsRepositoryTest {
             it[SettingsKeys.themeMode] = "PURPLE"
             it[SettingsKeys.languages] = "XX,EN"
             it[SettingsKeys.activeLanguage] = "TR"
+            it[SettingsKeys.colorScheme] = "NEON"
+            it[SettingsKeys.font] = "COMIC_SANS"
+            it[SettingsKeys.background] = "VIDEO"
+            it[SettingsKeys.labelScalePercent] = 999
+            it[SettingsKeys.keyOpacityPercent] = 0
         }
         val s = DataStoreSettingsRepository(ds).settings.first()
         assertEquals(0, s.heightStep)
@@ -89,6 +135,13 @@ class SettingsRepositoryTest {
         assertEquals(listOf(Language.EN), s.languages)
         // Active language must be enabled. / Etkin dil açık olmalı.
         assertEquals(Language.EN, s.activeLanguage)
+        assertEquals(ColorSchemeId.TELA, s.colorScheme)
+        assertEquals(KeyboardFont.INTER, s.font)
+        assertEquals(KeyboardBackground.THEME, s.background)
+        assertEquals(130, s.labelScalePercent)
+        assertEquals(40, s.keyOpacityPercent)
+        assertEquals(false, s.adaptiveHitbox)
+        assertEquals(true, s.animations)
     }
 
     @Test fun updateIsAtomicAcrossConcurrentWriters() = runBlocking {

@@ -4,7 +4,11 @@
 // Oklar ve silme basılı tutulunca yinelenir; seçim kipi açıkken "Seç" vurgulu.
 package com.shurai.rubyboard.feature.panels
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,11 +25,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +48,7 @@ import com.shurai.rubyboard.core.designsystem.icon.PanelIcons
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
 import com.shurai.rubyboard.core.model.Direction
 import com.shurai.rubyboard.core.model.KeyAction
+import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.KeyboardState
 
 private enum class EditKeyStyle { NORMAL, ACTIVE, TONAL }
@@ -49,13 +58,20 @@ fun TextEditPanel(
     state: KeyboardState,
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** For surface opacity over an image background; null = opaque. / Resimli arka planda yüzey opaklığı. */
+    settings: KeyboardSettings? = null,
+) = ProvideSurfaceAlpha(settings) {
+    TextEditContent(state, onAction, modifier)
+}
+
+@Composable
+private fun TextEditContent(state: KeyboardState, onAction: (KeyAction) -> Unit, modifier: Modifier) {
     val act by rememberUpdatedState(onAction)
     val gap = 8.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(RubyTheme.colors.yuzey1)
+            .entrance()
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
@@ -124,16 +140,28 @@ private fun EditKeyBox(
     modifier: Modifier,
 ) {
     val colors = RubyTheme.colors
-    val (bg, fg) = when (style) {
+    val (bgTarget, fgTarget) = when (style) {
         EditKeyStyle.NORMAL -> colors.yuzey3 to colors.yazi
         EditKeyStyle.ACTIVE -> colors.vurgu to colors.vurguUstu
         EditKeyStyle.TONAL -> colors.ton to colors.tonUstu
     }
+    // Selection mode on/off fades the key between its two looks. / Seçim kipi tuşu iki görünümü arasında geçirir.
+    val bg by animateColorAsState(bgTarget.asSurface(), fadeSpec(), label = "editKeyBg")
+    val fg by animateColorAsState(fgTarget, fadeSpec(), label = "editKeyFg")
     val label = stringResource(labelRes)
     val press by rememberUpdatedState(onPress)
+    val interaction = remember { MutableInteractionSource() }
+    val clickPressed by interaction.collectIsPressedAsState()
+    var heldPressed by remember { mutableStateOf(false) }
+    val pressed = clickPressed || heldPressed
+    // Press feedback: a slight shrink plus a soft overlay in the key's own text colour.
+    // Basış geri bildirimi: hafif küçülme ve tuşun kendi yazı renginde yumuşak bir katman.
+    val overlay by animateFloatAsState(if (pressed) 1f else 0f, fadeSpec(MotionMs.FAST), label = "editKeyPress")
     val base = modifier
+        .pressScale(pressed, 0.95f)
         .clip(RubyTheme.corners.shape(8.dp))
         .background(bg)
+        .drawBehind { if (overlay > 0f) drawRect(fg.copy(alpha = 0.12f * overlay)) }
     val interactive = when {
         !enabled -> base
         // Held keys fire on touch-down and repeat; others act on tap like normal buttons.
@@ -143,8 +171,8 @@ private fun EditKeyBox(
                 contentDescription = label
                 role = Role.Button
             }
-            .repeatingPress { press() }
-        else -> base.clickable(role = Role.Button) { press() }
+            .repeatingPress(onPressedChange = { heldPressed = it }) { press() }
+        else -> base.clickable(interactionSource = interaction, indication = null, role = Role.Button) { press() }
     }
     Box(interactive, contentAlignment = Alignment.Center) {
         val a = if (enabled) 1f else 0.38f

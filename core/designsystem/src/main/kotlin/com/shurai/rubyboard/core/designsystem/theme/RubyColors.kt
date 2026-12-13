@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.shurai.rubyboard.core.model.ColorSchemeId
 
 @Immutable
 data class RubyColors(
@@ -52,6 +53,26 @@ internal val TelaLight = RubyColors(
     tonUstu = Color(0xFF00332D),
     vurgu = Color(0xFF006B5F),
     vurguUstu = Color(0xFFFFFFFF),
+)
+
+// Static schemes share Tela's neutral surfaces so switching accent keeps contrast identical (same as the launcher).
+// Sabit şemalar Tela'nın nötr yüzeylerini paylaşır; vurgu değişince kontrast aynı kalır (launcher ile aynı).
+internal val YakutDark = TelaDark.copy(vurgu = Color(0xFFFF8A9A), vurguUstu = Color(0xFF3A0010), ton = Color(0xFF4A1824), tonUstu = Color(0xFFFFD9DF))
+internal val YakutLight = TelaLight.copy(vurgu = Color(0xFFB4233F), vurguUstu = Color(0xFFFFFFFF), ton = Color(0xFFFFDDE2), tonUstu = Color(0xFF5C0A1F))
+internal val GeceDark = TelaDark.copy(vurgu = Color(0xFF9DB4FF), vurguUstu = Color(0xFF0A1433), ton = Color(0xFF1F2A4D), tonUstu = Color(0xFFD6DFFF))
+internal val GeceLight = TelaLight.copy(vurgu = Color(0xFF2F55D4), vurguUstu = Color(0xFFFFFFFF), ton = Color(0xFFDCE5FF), tonUstu = Color(0xFF14306E))
+internal val LavantaDark = TelaDark.copy(vurgu = Color(0xFFD2BEFF), vurguUstu = Color(0xFF24104F), ton = Color(0xFF352659), tonUstu = Color(0xFFEBDDFF))
+internal val LavantaLight = TelaLight.copy(vurgu = Color(0xFF6A45C8), vurguUstu = Color(0xFFFFFFFF), ton = Color(0xFFEBE0FF), tonUstu = Color(0xFF2E1468))
+internal val KehribarDark = TelaDark.copy(vurgu = Color(0xFFFFD77A), vurguUstu = Color(0xFF3B2800), ton = Color(0xFF3F300D), tonUstu = Color(0xFFFFE3A6))
+internal val KehribarLight = TelaLight.copy(vurgu = Color(0xFF8A5A00), vurguUstu = Color(0xFFFFFFFF), ton = Color(0xFFFFEBC2), tonUstu = Color(0xFF4A3000))
+
+/** Every static scheme: first = dark, second = light. / Tüm sabit şemalar: first = koyu, second = açık. */
+val RubyColorSchemes: Map<ColorSchemeId, Pair<RubyColors, RubyColors>> = mapOf(
+    ColorSchemeId.TELA to (TelaDark to TelaLight),
+    ColorSchemeId.YAKUT to (YakutDark to YakutLight),
+    ColorSchemeId.GECE to (GeceDark to GeceLight),
+    ColorSchemeId.LAVANTA to (LavantaDark to LavantaLight),
+    ColorSchemeId.KEHRIBAR to (KehribarDark to KehribarLight),
 )
 
 /**

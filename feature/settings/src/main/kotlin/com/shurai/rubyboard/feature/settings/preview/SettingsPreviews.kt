@@ -63,7 +63,7 @@ private fun ScreenPreview(dark: Boolean, content: @Composable (SettingsControlle
 
 @Preview(name = "A05 appearance · dark", widthDp = 390, heightDp = 1100)
 @Composable
-private fun AppearancePreview() = ScreenPreview(dark = true) { AppearanceScreen(it, onBack = {}) }
+private fun AppearancePreview() = ScreenPreview(dark = true) { AppearanceScreen(it, onPickImage = {}, onBack = {}) }
 
 @Preview(name = "A08L dictionary · light", widthDp = 390, heightDp = 1000)
 @Composable

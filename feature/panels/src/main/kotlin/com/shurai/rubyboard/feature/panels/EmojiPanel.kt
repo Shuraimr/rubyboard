@@ -4,16 +4,16 @@
 // kategori sekmeleri ve silme. Ten rengi alan emojiye uzun basınca ton seçici yerinde açılır.
 package com.shurai.rubyboard.feature.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,10 +48,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.shurai.rubyboard.core.designsystem.icon.PanelIcons
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
 import com.shurai.rubyboard.core.model.KeyAction
+import com.shurai.rubyboard.core.model.KeyboardSettings
 import kotlinx.coroutines.launch
 
 /** Bottom-bar tabs; smileys and people share one tab like Gboard. / Alt çubuk sekmeleri; yüzler ve insanlar tek sekme. */
@@ -103,6 +108,19 @@ fun EmojiPanel(
     onAction: (KeyAction) -> Unit,
     onSkinTone: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    /** For surface opacity over an image background; null = opaque. / Resimli arka planda yüzey opaklığı. */
+    settings: KeyboardSettings? = null,
+) = ProvideSurfaceAlpha(settings) {
+    EmojiPanelContent(recents, skinTone, onAction, onSkinTone, modifier)
+}
+
+@Composable
+private fun EmojiPanelContent(
+    recents: List<String>,
+    skinTone: String?,
+    onAction: (KeyAction) -> Unit,
+    onSkinTone: (String?) -> Unit,
+    modifier: Modifier,
 ) {
     val colors = RubyTheme.colors
     val act by rememberUpdatedState(onAction)
@@ -129,7 +147,7 @@ fun EmojiPanel(
     var picker by remember { mutableStateOf<TonePicker?>(null) }
     var panelCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
-    Column(modifier.fillMaxWidth().background(colors.yuzey1)) {
+    Column(modifier.fillMaxWidth().entrance()) {
         Box(
             Modifier
                 .weight(1f)
@@ -235,20 +253,16 @@ private fun buildCells(index: EmojiIndex?, recents: List<String>): List<GridCell
     return out
 }
 
-/** Kept out of the Column so AnimatedVisibility is the unscoped one. / Column dışında: kapsamsız AnimatedVisibility. */
+/**
+ * Tone picker that grows out of the long-pressed emoji (scale + fade from the anchor point).
+ * Uzun basılan emojiden büyüyerek çıkan ton seçici (çapa noktasından ölçek + belirme).
+ */
 @Composable
 private fun ToneOverlay(target: TonePicker?, skinTone: String?, onPick: (TonePicker, String?) -> Unit) {
-    AnimatedVisibility(
-        visible = target != null,
-        enter = fadeIn() + scaleIn(initialScale = 0.9f),
-        exit = fadeOut() + scaleOut(targetScale = 0.9f),
-    ) {
-        val shown = remember { mutableStateOf<TonePicker?>(null) }
-        if (target != null) shown.value = target
-        shown.value?.let { t ->
-            AnchoredOverlay(anchor = t.bounds, preferAbove = true) {
-                SkinTonePicker(entry = t.entry, current = skinTone, onPick = { onPick(t, it) })
-            }
+    val overlay = rememberOverlay(target)
+    overlay.shown?.let { t ->
+        AnchoredOverlay(anchor = t.bounds, preferAbove = true, progress = overlay.progress) {
+            SkinTonePicker(entry = t.entry, current = skinTone, onPick = { onPick(t, it) })
         }
     }
 }
@@ -327,15 +341,20 @@ private fun EmojiBottomBar(
             .height(48.dp)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        val abcInteraction = remember { MutableInteractionSource() }
+        val abcPressed by abcInteraction.collectIsPressedAsState()
         Box(
             modifier = Modifier
                 .width(52.dp)
                 .height(36.dp)
+                .pressScale(abcPressed)
                 .clip(RubyTheme.corners.shape(8.dp))
-                .background(colors.ton)
-                .clickable(role = Role.Button) { onAction(KeyAction.ClosePanel) },
+                .background(colors.ton.asSurface())
+                .clickable(interactionSource = abcInteraction, indication = null, role = Role.Button) {
+                    onAction(KeyAction.ClosePanel)
+                },
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -345,25 +364,17 @@ private fun EmojiBottomBar(
                 color = colors.tonUstu,
             )
         }
-        EmojiTab.entries.forEach { tab ->
-            if (tab == EmojiTab.RECENT && !hasRecents) return@forEach
-            StripIconButton(
-                icon = tab.icon(),
-                contentDescription = stringResource(tab.label),
-                onClick = { onTab(tab) },
-                selected = tab == current,
-                size = 32.dp,
-                iconSize = 20.dp,
-            )
-        }
-        val press by rememberUpdatedState { onAction(KeyAction.Backspace) }
+        val tabs = remember(hasRecents) { EmojiTab.entries.filter { it != EmojiTab.RECENT || hasRecents } }
+        CategoryTabs(tabs = tabs, current = current, onTab = onTab, modifier = Modifier.weight(1f))
+        var backPressed by remember { mutableStateOf(false) }
         Box(
             modifier = Modifier
                 .width(44.dp)
                 .height(36.dp)
+                .pressScale(backPressed)
                 .clip(RubyTheme.corners.shape(8.dp))
-                .background(colors.ton)
-                .repeatingPress { press() },
+                .background(colors.ton.asSurface())
+                .repeatingPress(onPressedChange = { backPressed = it }) { onAction(KeyAction.Backspace) },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -372,6 +383,63 @@ private fun EmojiBottomBar(
                 tint = colors.tonUstu,
                 modifier = Modifier.size(20.dp),
             )
+        }
+    }
+}
+
+/**
+ * Category tabs in equal slots with one tonal indicator that slides to the current tab (scrolling the
+ * grid moves it too). The indicator position is read in the draw phase only.
+ * Eşit yuvalarda kategori sekmeleri; tek tonlu gösterge geçerli sekmeye kayar (ızgarayı kaydırmak da
+ * taşır). Gösterge konumu yalnız çizim aşamasında okunur.
+ */
+@Composable
+private fun CategoryTabs(
+    tabs: List<EmojiTab>,
+    current: EmojiTab,
+    onTab: (EmojiTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = RubyTheme.colors
+    var widthPx by remember { mutableIntStateOf(0) }
+    val index = tabs.indexOf(current).coerceAtLeast(0)
+    val pos by animateFloatAsState(index.toFloat(), moveSpec(Spring.StiffnessMedium), label = "tabIndicator")
+    val indicatorW = 36.dp
+    val indicatorWPx = with(LocalDensity.current) { indicatorW.toPx() }
+    Box(modifier.height(48.dp).onSizeChanged { widthPx = it.width }, contentAlignment = Alignment.CenterStart) {
+        if (widthPx > 0 && tabs.isNotEmpty()) {
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        val slot = widthPx / tabs.size.toFloat()
+                        translationX = pos * slot + (slot - indicatorWPx) / 2f
+                    }
+                    .size(width = indicatorW, height = 32.dp)
+                    .clip(RubyTheme.corners.pill)
+                    .background(colors.ton.asSurface()),
+            )
+        }
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { tab ->
+                val selected = tab == current
+                val tint by animateColorAsState(if (selected) colors.tonUstu else colors.yazi2, fadeSpec(), label = "tabTint")
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onTab(tab) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon(),
+                        contentDescription = stringResource(tab.label),
+                        tint = tint,
+                        modifier = Modifier.size(20.dp).pressScale(pressed, 0.88f),
+                    )
+                }
+            }
         }
     }
 }

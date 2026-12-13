@@ -282,4 +282,15 @@ object PanelIcons {
     val Flag: ImageVector by lazy {
         icon("Flag", "M14.4,6L14,4H5v17h2v-7h5.6l0.4,2h7V6z")
     }
+
+    val ChevronLeft: ImageVector by lazy {
+        icon("ChevronLeft", "M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z")
+    }
+
+    val ChevronRight: ImageVector get() = RubyIcons.ChevronRight
+
+    /** Plain-text clip (Material "short_text"). / Düz metin kopya. */
+    val ShortText: ImageVector by lazy {
+        icon("ShortText", "M4,9h16v2H4zM4,13h10v2H4z")
+    }
 }

@@ -38,6 +38,24 @@ class KeyboardLogicTest {
     }
 
     @Test
+    fun round2Sizes_keysAreBigger() {
+        // Heights per step 44…65 dp, normal (step 2) 54 dp. / Adım başına 44…65 dp, normal 54 dp.
+        assertEquals(listOf(44f, 49f, 54f, 59f, 65f), KEY_HEIGHTS_DP.toList())
+        assertEquals(NORMAL_KEY_HEIGHT_DP, KEY_HEIGHTS_DP[2], 0f)
+        val g = KeyGeometry(
+            KeyboardLayouts.build(LayoutParams()), 390f, 0f, 390f,
+            KEY_HEIGHTS_DP[2], H_GAP_DP, V_GAP_DP, PADDING_DP,
+        )
+        // 12-key Turkish top row: wider than the old 28.17 dp. / 12 tuşlu üst satır eski 28,17'den geniş.
+        assertEquals((390f - 2 * PADDING_DP + H_GAP_DP) / 12f - H_GAP_DP, g.width(0), 0.01f)
+        assertTrue(g.width(0) > 28.17f)
+        assertEquals(54f, g.height(0), 0.01f)
+        // 4 rows · 54 + 3 gaps · 6 + 2 · 3 padding. / 4 satır + 3 boşluk + 2 kenar.
+        assertEquals(4 * 54f + 3 * V_GAP_DP + 2 * PADDING_DP, g.totalHeight, 0.01f)
+        assertTrue(LETTER_LABEL_SP >= 24f && HINT_LABEL_SP < FUNCTION_LABEL_SP)
+    }
+
+    @Test
     fun everyLetterLayoutRowFillsWidth() {
         for (lang in Language.entries) for (tl in TurkishLayout.entries) for (page in KeyPage.entries) {
             for (field in listOf(FieldType.TEXT, FieldType.EMAIL, FieldType.URL)) {

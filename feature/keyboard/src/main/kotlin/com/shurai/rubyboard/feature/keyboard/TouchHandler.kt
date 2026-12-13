@@ -46,6 +46,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
     private enum class Mode { KEY, POPUP, SPACE_CURSOR, DELETE_REPEAT, DELETE_SWIPE, GLIDE, DONE }
 
     private class Touch(var key: Int, val startX: Float, val startY: Float) {
+        /** Key under the finger without the adaptive hitbox. / Uyarlanır alan olmadan parmağın altındaki tuş. */
+        var baseKey = key
         var mode = Mode.KEY
         var job: Job? = null
         var anchorX = 0f
@@ -68,6 +70,13 @@ internal class TouchHandler(private val overlay: OverlayState) {
             state.page == KeyPage.LETTERS &&
             state.fieldType != FieldType.PASSWORD &&
             state.emojiSearchQuery == null
+
+    // Predictive hitbox only for plain letter taps on the letters page. / Tahmini alan yalnız harf sayfasında düz dokunuşta.
+    private val adaptiveEnabled: Boolean
+        get() = settings.adaptiveHitbox &&
+            state.page == KeyPage.LETTERS &&
+            state.fieldType != FieldType.PASSWORD &&
+            state.nextCharWeights.isNotEmpty()
 
     /** Pointer loop; runs until the modifier leaves composition. / Değiştirici kompozisyondan çıkana dek döner. */
     suspend fun PointerInputScope.run() {
@@ -123,8 +132,9 @@ internal class TouchHandler(private val overlay: OverlayState) {
         if (!g.inKeyRegion(x)) return
         // A second finger during glide is ignored, as on Gboard. / Glide sırasında ikinci parmak yok sayılır.
         if (touches.values.any { it.mode == Mode.GLIDE }) return
-        val index = g.hitTest(x, y)
-        if (index < 0) return
+        val base = g.hitTest(x, y)
+        if (base < 0) return
+        val index = if (adaptiveEnabled) AdaptiveHitbox.hitTest(g, x, y, state.nextCharWeights) else base
         emit(KeyAction.KeyDownFeedback)
 
         // Rolling typing: the previous finger's key is typed now, before this one.
@@ -138,6 +148,7 @@ internal class TouchHandler(private val overlay: OverlayState) {
         }
 
         val touch = Touch(index, x, y)
+        touch.baseKey = base
         touches[id] = touch
         overlay.setPressed(index, true)
         val key = g.keys[index]
@@ -206,7 +217,19 @@ internal class TouchHandler(private val overlay: OverlayState) {
                 emit(KeyAction.OpenPanel(Panel.LANGUAGES))
             }
             KeyKind.CHAR -> {
-                val spec = key.popup ?: return
+                // Long-press ignores the adaptive guess: the popup belongs to the key really under the finger.
+                // Uzun basma uyarlanır tahmini yok sayar: açılır pencere gerçekten parmağın altındaki tuşundur.
+                var spec = key.popup ?: return
+                val base = touch.baseKey
+                if (base != touch.key) {
+                    val baseSpec = g.keys.getOrNull(base)?.takeIf { it.kind == KeyKind.CHAR }?.popup
+                    if (baseSpec != null) {
+                        overlay.setPressed(touch.key, false)
+                        touch.key = base
+                        overlay.setPressed(base, true)
+                        spec = baseSpec
+                    }
+                }
                 touch.mode = Mode.POPUP
                 overlay.preview.intValue = -1
                 emit(KeyAction.KeyDownFeedback)
@@ -218,8 +241,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
 
     private fun openPopup(g: KeyGeometry, index: Int, spec: PopupSpec) {
         val longest = spec.rows.maxOf { row -> row.maxOf { it.length } }
-        val cellW = if (longest > 2) dp(14f) + dp(9f) * longest else dp(34f)
-        val cellH = (dp(44f) * g.height(index) / dp(46f)).coerceAtLeast(dp(36f))
+        val cellW = if (longest > 2) dp(16f) + dp(10f) * longest else dp(38f)
+        val cellH = (dp(46f) * g.height(index) / dp(NORMAL_KEY_HEIGHT_DP)).coerceAtLeast(dp(38f))
         val gap = dp(2f)
         val pad = dp(4f)
         val cols = spec.columns
@@ -290,12 +313,15 @@ internal class TouchHandler(private val overlay: OverlayState) {
                     startGlide(touch, x, y, t)
                     return
                 }
+                // A small wobble must not undo the adaptive choice. / Küçük titreme uyarlanır seçimi bozmamalı.
+                if (touch.key != touch.baseKey && distance < dp(ADAPTIVE_SLOP_DP)) return
                 // Without glide the finger may slide to correct the key before release.
                 // Glide yokken parmak bırakmadan önce tuşu düzeltmek için kayabilir.
                 val now = g.hitTest(x, y)
                 if (now != touch.key && now >= 0 && g.keys[now].kind == KeyKind.CHAR) {
                     overlay.setPressed(touch.key, false)
                     touch.key = now
+                    touch.baseKey = now
                     overlay.setPressed(now, true)
                     showPreview(now, g.keys[now])
                     if (g.keys[now].popup != null) startLongPress(touch) else touch.job?.cancel()
@@ -354,8 +380,9 @@ internal class TouchHandler(private val overlay: OverlayState) {
             Mode.GLIDE -> {
                 val g = geometry
                 overlay.trail.add(x, y, t)
+                overlay.trail.commit()
                 val path = overlay.trail.toPoints()
-                overlay.trail.reset()
+                // The overlay fades the trail out and then resets it. / Katman izi söndürür, sonra sıfırlar.
                 overlay.glideActive.value = false
                 if (g != null) emit(KeyAction.Glide(path, g.glideKeys))
             }
@@ -388,6 +415,9 @@ internal class TouchHandler(private val overlay: OverlayState) {
     private companion object {
         /** Movement (in key widths) that turns a letter press into glide. / Harf basışını glide'a çeviren hareket. */
         const val GLIDE_START_KEYS = 0.9f
+
+        /** Movement before a slide may override the adaptive key. / Kaymanın uyarlanır tuşu geçersiz kılabileceği mesafe. */
+        const val ADAPTIVE_SLOP_DP = 10f
     }
 }
 

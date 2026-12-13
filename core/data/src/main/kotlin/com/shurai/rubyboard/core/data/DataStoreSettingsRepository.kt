@@ -14,6 +14,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.shurai.rubyboard.core.model.ColorSchemeId
+import com.shurai.rubyboard.core.model.KeyboardBackground
+import com.shurai.rubyboard.core.model.KeyboardFont
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.Language
 import com.shurai.rubyboard.core.model.OneHandedMode
@@ -58,6 +61,15 @@ internal object SettingsKeys {
     val showEmojiKey = booleanPreferencesKey("show_emoji_key")
     val themeMode = stringPreferencesKey("theme_mode")
     val dynamicColor = booleanPreferencesKey("dynamic_color")
+    val colorScheme = stringPreferencesKey("color_scheme")
+    val font = stringPreferencesKey("font")
+    val labelScalePercent = intPreferencesKey("label_scale_percent")
+    val background = stringPreferencesKey("background")
+    val backgroundImagePath = stringPreferencesKey("background_image_path")
+    val backgroundDimPercent = intPreferencesKey("background_dim_percent")
+    val keyOpacityPercent = intPreferencesKey("key_opacity_percent")
+    val animations = booleanPreferencesKey("animations")
+    val adaptiveHitbox = booleanPreferencesKey("adaptive_hitbox")
     val keyBorders = booleanPreferencesKey("key_borders")
     val cornerPercent = intPreferencesKey("corner_percent")
     val heightStep = intPreferencesKey("height_step")
@@ -87,6 +99,9 @@ internal val CLIPBOARD_EXPIRY_RANGE = 0..7 * 24 * 60
 internal val CLIPBOARD_MAX_ITEMS_RANGE = 1..500
 private val PERCENT_RANGE = 0..100
 private val HEIGHT_RANGE = 0 until KeyboardSettings.HEIGHT_STEPS
+internal val LABEL_SCALE_RANGE = 80..130
+internal val BACKGROUND_DIM_RANGE = 0..80
+internal val KEY_OPACITY_RANGE = 40..100
 
 private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
     name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: fallback
@@ -106,6 +121,17 @@ internal fun KeyboardSettings.sanitized(): KeyboardSettings {
         activeLanguage = if (activeLanguage in langs) activeLanguage else langs.first(),
         longPressDelayMs = longPressDelayMs.coerceIn(KeyboardSettings.LONG_PRESS_RANGE),
         cornerPercent = cornerPercent.coerceIn(PERCENT_RANGE),
+        labelScalePercent = labelScalePercent.coerceIn(LABEL_SCALE_RANGE),
+        // A blank path is no image; IMAGE without a path would draw nothing, so fall back to the theme.
+        // Boş yol resim değildir; yolsuz IMAGE hiçbir şey çizmez, bu yüzden temaya dönülür.
+        backgroundImagePath = backgroundImagePath?.takeIf { it.isNotBlank() },
+        background = if (background == KeyboardBackground.IMAGE && backgroundImagePath.isNullOrBlank()) {
+            KeyboardBackground.THEME
+        } else {
+            background
+        },
+        backgroundDimPercent = backgroundDimPercent.coerceIn(BACKGROUND_DIM_RANGE),
+        keyOpacityPercent = keyOpacityPercent.coerceIn(KEY_OPACITY_RANGE),
         heightStep = heightStep.coerceIn(HEIGHT_RANGE),
         hapticStrength = hapticStrength.coerceIn(PERCENT_RANGE),
         soundVolume = soundVolume.coerceIn(PERCENT_RANGE),
@@ -130,6 +156,14 @@ internal fun Preferences.toSettings(): KeyboardSettings {
         showEmojiKey = this[k.showEmojiKey] ?: d.showEmojiKey,
         themeMode = enumOr<ThemeMode>(this[k.themeMode], d.themeMode),
         dynamicColor = this[k.dynamicColor] ?: d.dynamicColor,
+        colorScheme = enumOr<ColorSchemeId>(this[k.colorScheme], d.colorScheme),
+        font = enumOr<KeyboardFont>(this[k.font], d.font),
+        labelScalePercent = this[k.labelScalePercent] ?: d.labelScalePercent,
+        background = enumOr<KeyboardBackground>(this[k.background], d.background),
+        backgroundImagePath = this[k.backgroundImagePath] ?: d.backgroundImagePath,
+        backgroundDimPercent = this[k.backgroundDimPercent] ?: d.backgroundDimPercent,
+        keyOpacityPercent = this[k.keyOpacityPercent] ?: d.keyOpacityPercent,
+        animations = this[k.animations] ?: d.animations,
         keyBorders = this[k.keyBorders] ?: d.keyBorders,
         cornerPercent = this[k.cornerPercent] ?: d.cornerPercent,
         heightStep = this[k.heightStep] ?: d.heightStep,
@@ -143,6 +177,7 @@ internal fun Preferences.toSettings(): KeyboardSettings {
         nextWordPrediction = this[k.nextWordPrediction] ?: d.nextWordPrediction,
         learnWords = this[k.learnWords] ?: d.learnWords,
         blockOffensive = this[k.blockOffensive] ?: d.blockOffensive,
+        adaptiveHitbox = this[k.adaptiveHitbox] ?: d.adaptiveHitbox,
         haptics = this[k.haptics] ?: d.haptics,
         hapticStrength = this[k.hapticStrength] ?: d.hapticStrength,
         keySound = this[k.keySound] ?: d.keySound,
@@ -169,6 +204,17 @@ internal fun MutablePreferences.write(s: KeyboardSettings) {
     this[k.showEmojiKey] = s.showEmojiKey
     this[k.themeMode] = s.themeMode.name
     this[k.dynamicColor] = s.dynamicColor
+    this[k.colorScheme] = s.colorScheme.name
+    this[k.font] = s.font.name
+    this[k.labelScalePercent] = s.labelScalePercent
+    this[k.background] = s.background.name
+    // Null path removes the key, otherwise a stale path would survive "remove image".
+    // Null yol anahtarı siler; yoksa "resmi kaldır" sonrası eski yol kalırdı.
+    val path = s.backgroundImagePath
+    if (path == null) remove(k.backgroundImagePath) else this[k.backgroundImagePath] = path
+    this[k.backgroundDimPercent] = s.backgroundDimPercent
+    this[k.keyOpacityPercent] = s.keyOpacityPercent
+    this[k.animations] = s.animations
     this[k.keyBorders] = s.keyBorders
     this[k.cornerPercent] = s.cornerPercent
     this[k.heightStep] = s.heightStep
@@ -182,6 +228,7 @@ internal fun MutablePreferences.write(s: KeyboardSettings) {
     this[k.nextWordPrediction] = s.nextWordPrediction
     this[k.learnWords] = s.learnWords
     this[k.blockOffensive] = s.blockOffensive
+    this[k.adaptiveHitbox] = s.adaptiveHitbox
     this[k.haptics] = s.haptics
     this[k.hapticStrength] = s.hapticStrength
     this[k.keySound] = s.keySound

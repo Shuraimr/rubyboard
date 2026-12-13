@@ -11,6 +11,15 @@ enum class TurkishLayout { Q, F }
 
 enum class OneHandedMode { OFF, LEFT, RIGHT }
 
+/** Accent colour families, same names and values as RUBY launcher. / Vurgu renk aileleri, RUBY launcher ile aynı. */
+enum class ColorSchemeId { TELA, YAKUT, GECE, LAVANTA, KEHRIBAR }
+
+/** Bundled key-label fonts (OFL 1.1) or the system font. / Gömülü tuş yazı tipleri (OFL 1.1) ya da sistem yazı tipi. */
+enum class KeyboardFont { INTER, SYSTEM, ATKINSON, MAPLE_MONO }
+
+/** What is drawn behind the keys. / Tuşların arkasında ne çizilir. */
+enum class KeyboardBackground { THEME, IMAGE }
+
 data class KeyboardSettings(
     // Languages / Diller
     val languages: List<Language> = listOf(Language.TR, Language.EN),
@@ -27,6 +36,19 @@ data class KeyboardSettings(
     // Appearance / Görünüm
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    val colorScheme: ColorSchemeId = ColorSchemeId.TELA,
+    val font: KeyboardFont = KeyboardFont.INTER,
+    /** Key label size in percent, 80..130. / Tuş yazısı boyutu yüzde, 80..130. */
+    val labelScalePercent: Int = 100,
+    val background: KeyboardBackground = KeyboardBackground.THEME,
+    /** Absolute path of the copied background image in app storage. / Uygulama deposundaki arka plan resminin yolu. */
+    val backgroundImagePath: String? = null,
+    /** Darkening over the image so keys stay readable, 0..80. / Tuşlar okunaklı kalsın diye resmin üstündeki karartma, 0..80. */
+    val backgroundDimPercent: Int = 35,
+    /** Key surfaces opacity over an image background, 40..100. / Resim arka planında tuş yüzeyi opaklığı, 40..100. */
+    val keyOpacityPercent: Int = 85,
+    /** Motion for key press, popups, panels (also off when the system turns animations off). / Hareket efektleri. */
+    val animations: Boolean = true,
     val keyBorders: Boolean = false,
     val cornerPercent: Int = 100,
     /** 0 = very short … 4 = very tall, 2 = normal. / 0 = çok kısa … 4 = çok uzun, 2 = normal. */
@@ -43,6 +65,13 @@ data class KeyboardSettings(
     val nextWordPrediction: Boolean = true,
     val learnWords: Boolean = true,
     val blockOffensive: Boolean = true,
+    /**
+     * Predictive touch targets: likely next letters get a slightly larger invisible hit area. Off by default because a
+     * bad guess can make typing harder; the keyboard only shifts borders between neighbours, never the key cores.
+     * Tahmine dayalı dokunma alanı: olası sonraki harflerin görünmez dokunma alanı biraz büyür. Varsayılan kapalı, çünkü
+     * yanlış tahmin yazmayı zorlaştırabilir; klavye yalnız komşular arasındaki sınırı kaydırır, tuş çekirdeğine dokunmaz.
+     */
+    val adaptiveHitbox: Boolean = false,
     // Sound & vibration / Ses ve titreşim
     val haptics: Boolean = true,
     /** 0..100 */

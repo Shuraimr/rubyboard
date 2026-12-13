@@ -14,9 +14,14 @@
     <string name="panel_toolbar_show">Araçları göster</string>
     <string name="panel_toolbar_hide">Önerileri göster</string>
     <string name="panel_toolbar_languages">Diller</string>
+    <string name="panel_toolbar_hide_keyboard">Klavyeyi gizle</string>
+    <string name="panel_toolbar_clipboard_new">Pano, yeni öğe</string>
+    <string name="panel_incognito_badge">Gizli</string>
 
     <string name="panel_suggestion_verbatim">“%1$s”</string>
     <string name="panel_suggestion_forget_hint">Öğrenilen kelimeyi unutmak için uzun bas</string>
+    <string name="panel_suggestion_forget_question">“%1$s” unutulsun mu?</string>
+    <string name="panel_suggestion_forget">Unut</string>
 
     <string name="panel_offer_paste">%1$s yapıştır</string>
     <string name="panel_offer_dismiss">Kapat</string>
@@ -71,6 +76,7 @@
     <string name="panel_clip_type_email">E-posta</string>
     <string name="panel_clip_type_phone">Telefon</string>
     <string name="panel_clip_type_code">Kod</string>
+    <string name="panel_clip_pinned_badge">Sabitlendi</string>
     <string name="panel_clip_swipe_hint">Silmek için kaydır</string>
 
     <string name="panel_edit_select">Seç</string>

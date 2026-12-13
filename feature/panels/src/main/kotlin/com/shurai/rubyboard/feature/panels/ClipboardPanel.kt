@@ -6,12 +6,15 @@
 // telefon ve tek kullanımlık kodlar tür etiketi alır; SMS içindeki kod tek başına yapıştırılabilir.
 package com.shurai.rubyboard.feature.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +23,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +31,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,19 +38,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -64,22 +71,29 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.rubyboard.core.designsystem.icon.PanelIcons
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
 import com.shurai.rubyboard.core.model.ClipItem
 import com.shurai.rubyboard.core.model.KeyAction
+import com.shurai.rubyboard.core.model.KeyboardBackground
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.sign
 
 private const val COLUMNS = 2
+
+/** Uniform card height so the two-column grid stays tidy. / İki sütunlu ızgara düzgün kalsın diye sabit kart yüksekliği. */
+private val CardHeight = 104.dp
 
 /** Long-press menu target: the item and its card bounds in panel coordinates. / Uzun basma menüsü hedefi. */
 private data class MenuTarget(val item: ClipItem, val bounds: Rect)
@@ -91,7 +105,6 @@ fun ClipboardPanel(
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = RubyTheme.colors
     val act by rememberUpdatedState(onAction)
     // Relative times refresh every 30 s while the panel is open; no per-frame work.
     // Göreli zamanlar panel açıkken 30 sn'de bir yenilenir; kare başına iş yok.
@@ -115,109 +128,111 @@ fun ClipboardPanel(
     }
     var panelCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.yuzey1)
-            .onGloballyPositioned { panelCoords = it },
-    ) {
-        if (pinned.isEmpty() && recent.isEmpty()) {
-            ClipEmptyState(historyOff = !settings.clipboardHistory, modifier = Modifier.fillMaxSize())
-        } else {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+    // Item motion: cards fade in/out and glide to new places (pin moves a card between sections).
+    // Öğe hareketi: kartlar belirir/kaybolur ve yeni yerine kayar (sabitlemek kartı bölümler arasında taşır).
+    val animate = RubyTheme.animationsEnabled
+    val fadeInSpec: FiniteAnimationSpec<Float>? = if (animate) tween(MotionMs.MEDIUM, easing = FastOutSlowInEasing) else null
+    val fadeOutSpec: FiniteAnimationSpec<Float>? = if (animate) tween(MotionMs.FAST) else null
+    val placementSpec: FiniteAnimationSpec<IntOffset>? = if (animate) {
+        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+    } else {
+        null
+    }
+
+    ProvideSurfaceAlpha(settings) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { panelCoords = it },
+        ) {
+            if (pinned.isEmpty() && recent.isEmpty()) {
+                ClipEmptyState(historyOff = !settings.clipboardHistory, modifier = Modifier.fillMaxSize().entrance())
+            } else {
                 val onLongPress: (ClipItem, LayoutCoordinates) -> Unit = { item, coords ->
                     val root = panelCoords
                     if (root != null && root.isAttached && coords.isAttached) {
                         val topLeft = root.localPositionOf(coords, Offset.Zero)
                         val size = coords.size
-                        menu = MenuTarget(
-                            item,
-                            Rect(topLeft, androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat())),
-                        )
+                        menu = MenuTarget(item, Rect(topLeft, Size(size.width.toFloat(), size.height.toFloat())))
                     }
                 }
-                if (pinned.isNotEmpty()) {
-                    item(key = "h-pinned", contentType = "header") {
-                        SectionHeader(stringResource(R.string.panel_clip_pinned), PanelIcons.PushPin, Modifier.animateItem())
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(COLUMNS),
+                    state = rememberLazyGridState(),
+                    modifier = Modifier.fillMaxSize().entrance(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (pinned.isNotEmpty()) {
+                        item(key = "h-pinned", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                            SectionHeader(
+                                stringResource(R.string.panel_clip_pinned),
+                                PanelIcons.PushPin,
+                                Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                            )
+                        }
+                        // Keyed by id only, so pinning glides the same card into the other section.
+                        // Yalnız kimlikle anahtarlı; sabitlemek aynı kartı öbür bölüme kaydırır.
+                        items(pinned, key = { it.id }, contentType = { "card" }) { item ->
+                            ClipCard(
+                                item = item,
+                                now = now,
+                                onAction = { act(it) },
+                                onLongPress = onLongPress,
+                                modifier = Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                            )
+                        }
                     }
-                    cardRows(pinned, "p", now, onAction = { act(it) }, onLongPress = onLongPress)
-                }
-                if (!settings.clipboardHistory) {
-                    item(key = "h-off", contentType = "notice") {
-                        HistoryOffNotice(Modifier.animateItem())
+                    if (!settings.clipboardHistory) {
+                        item(key = "h-off", span = { GridItemSpan(maxLineSpan) }, contentType = "notice") {
+                            HistoryOffNotice(Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec))
+                        }
+                    } else if (recent.isNotEmpty()) {
+                        item(key = "h-recent", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                            SectionHeader(
+                                recentHeader(settings.clipboardExpiryMinutes),
+                                null,
+                                Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                            )
+                        }
+                        items(recent, key = { it.id }, contentType = { "card" }) { item ->
+                            ClipCard(
+                                item = item,
+                                now = now,
+                                onAction = { act(it) },
+                                onLongPress = onLongPress,
+                                modifier = Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                            )
+                        }
                     }
-                } else if (recent.isNotEmpty()) {
-                    item(key = "h-recent", contentType = "header") {
-                        SectionHeader(recentHeader(settings.clipboardExpiryMinutes), null, Modifier.animateItem())
-                    }
-                    cardRows(recent, "r", now, onAction = { act(it) }, onLongPress = onLongPress)
                 }
             }
-        }
 
-        // Card menu drawn inside the panel: IME windows cannot reliably host popups.
-        // Kart menüsü panelin içinde çizilir: IME pencereleri açılır pencereyi güvenle taşıyamaz.
-        val target = menu
-        if (target != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { menu = null },
-            )
-        }
-        AnimatedVisibility(
-            visible = target != null,
-            enter = fadeIn() + scaleIn(initialScale = 0.9f),
-            exit = fadeOut() + scaleOut(targetScale = 0.9f),
-        ) {
-            val shown = remember { mutableStateOf<MenuTarget?>(null) }
-            if (target != null) shown.value = target
-            shown.value?.let { t ->
-                AnchoredOverlay(anchor = t.bounds, preferAbove = false) {
+            // Card menu drawn inside the panel: IME windows cannot reliably host popups.
+            // It grows out of the card that was long-pressed.
+            // Kart menüsü panelin içinde çizilir: IME pencereleri açılır pencereyi güvenle taşıyamaz.
+            // Uzun basılan karttan büyüyerek çıkar.
+            val target = menu
+            if (target != null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { menu = null },
+                )
+            }
+            val overlay = rememberOverlay(target)
+            overlay.shown?.let { t ->
+                AnchoredOverlay(anchor = t.bounds, preferAbove = false, progress = overlay.progress) {
                     CardMenu(
                         item = t.item,
                         onDismiss = { menu = null },
                         onAction = { act(it) },
                     )
                 }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.cardRows(
-    list: List<ClipItem>,
-    prefix: String,
-    now: Long,
-    onAction: (KeyAction) -> Unit,
-    onLongPress: (ClipItem, LayoutCoordinates) -> Unit,
-) {
-    val rows = list.chunked(COLUMNS)
-    rows.forEach { row ->
-        item(key = prefix + row.joinToString("-") { it.id.toString() }, contentType = "row") {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).animateItem(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { item ->
-                    ClipCard(
-                        item = item,
-                        now = now,
-                        onAction = onAction,
-                        onLongPress = onLongPress,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
-                if (row.size < COLUMNS) Spacer(Modifier.weight((COLUMNS - row.size).toFloat()))
             }
         }
     }
@@ -295,81 +310,124 @@ private fun ClipCard(
     val info = remember(item.text) { detectClip(item.text) }
     val preview = remember(item.text) { clipPreview(item.text) }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var width by remember { mutableStateOf(1) }
-    val offsetX = remember(item.id) { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val dragState = rememberDraggableState { delta -> scope.launch { offsetX.snapTo(offsetX.value + delta) } }
+    var width by remember { mutableIntStateOf(1) }
+    var offsetX by remember(item.id) { mutableFloatStateOf(0f) }
+    val dragState = rememberDraggableState { delta -> offsetX += delta }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val animate = RubyTheme.animationsEnabled
     val shape = RubyTheme.corners.shape(12.dp)
+    // Pin badge grows in when the card gets pinned (no animation on first show).
+    // Kart sabitlenince iğne rozeti büyüyerek belirir (ilk gösterimde animasyon yok).
+    val pinScale by animateFloatAsState(if (item.pinned) 1f else 0f, moveSpec(Spring.StiffnessMedium), label = "pin")
 
-    Column(
+    Box(
         modifier = modifier
+            .fillMaxWidth()
+            .height(CardHeight)
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
             .onGloballyPositioned { coords = it }
-            // Sideways swipe deletes: a quick flick or dragging past 40 % of the card.
-            // Yana kaydırma siler: hızlı fiske ya da kartın %40'ını geçen sürükleme.
+            // Sideways swipe deletes: a quick flick or dragging past 40 % of the card; otherwise it springs back.
+            // Yana kaydırma siler: hızlı fiske ya da kartın %40'ını geçen sürükleme; yoksa yaylanarak geri döner.
             .draggable(
                 state = dragState,
                 orientation = Orientation.Horizontal,
                 onDragStopped = { velocity ->
-                    val gone = abs(offsetX.value) > width * 0.4f || abs(velocity) > 2500f
+                    val fling = abs(velocity) > 1800f && (offsetX == 0f || sign(velocity) == sign(offsetX))
+                    val gone = abs(offsetX) > width * 0.4f || fling
                     if (gone) {
-                        val dir = if (offsetX.value + velocity * 0.05f >= 0) 1 else -1
-                        offsetX.animateTo(dir * width * 1.2f)
+                        val dir = if (offsetX + velocity * 0.05f >= 0) 1f else -1f
+                        if (animate) {
+                            animate(offsetX, dir * width * 1.1f, velocity, tween(160, easing = FastOutLinearInEasing)) { v, _ ->
+                                offsetX = v
+                            }
+                        }
                         onAction(KeyAction.DeleteClip(item.id))
+                    } else if (animate) {
+                        animate(offsetX, 0f, velocity, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)) { v, _ ->
+                            offsetX = v
+                        }
                     } else {
-                        offsetX.animateTo(0f)
+                        offsetX = 0f
                     }
                 },
             )
             .graphicsLayer {
-                translationX = offsetX.value
-                alpha = 1f - (abs(offsetX.value) / (width * 1.2f)).coerceIn(0f, 0.85f)
+                val f = (abs(offsetX) / (width * 1.1f)).coerceIn(0f, 1f)
+                translationX = offsetX
+                alpha = 1f - f * 0.85f
+                val s = (if (pressed) 0.97f else 1f) - 0.04f * f
+                scaleX = s
+                scaleY = s
             }
             .clip(shape)
-            .background(colors.yuzey3)
+            .background(colors.yuzey3.asSurface())
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 role = Role.Button,
                 onClick = { onAction(KeyAction.PasteClip(item.text)) },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     coords?.let { onLongPress(item, it) }
                 },
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            ),
     ) {
-        Text(
-            text = preview,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-            color = colors.yazi,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        // A code found inside a longer message: one tap pastes just the digits.
-        // Uzun mesajda bulunan kod: tek dokunuş yalnız rakamları yapıştırır.
-        if (info.type == ClipType.CODE && info.value != null && info.value != item.text.trim()) {
-            Row(
-                modifier = Modifier
-                    .clip(RubyTheme.corners.pill)
-                    .background(colors.ton)
-                    .clickable(role = Role.Button) { onAction(KeyAction.PasteClip(info.value)) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(PanelIcons.Key, contentDescription = null, tint = colors.tonUstu, modifier = Modifier.size(14.dp))
-                Text(
-                    text = stringResource(R.string.panel_clip_paste_code, info.value),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.tonUstu,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = preview,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = colors.yazi,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = if (item.pinned) 14.dp else 0.dp),
+            )
+            // A code found inside a longer message: one tap pastes just the digits.
+            // Uzun mesajda bulunan kod: tek dokunuş yalnız rakamları yapıştırır.
+            if (info.type == ClipType.CODE && info.value != null && info.value != item.text.trim()) {
+                val pasteCode = stringResource(R.string.panel_clip_paste_code, info.value)
+                Row(
+                    modifier = Modifier
+                        .clip(RubyTheme.corners.pill)
+                        .background(colors.ton.asSurface())
+                        .clickable(role = Role.Button) { onAction(KeyAction.PasteClip(info.value)) }
+                        .semantics(mergeDescendants = true) { contentDescription = pasteCode }
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(PanelIcons.Key, contentDescription = null, tint = colors.tonUstu, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = otpDisplay(info.value),
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = colors.tonUstu,
+                        maxLines = 1,
+                    )
+                }
             }
+            ClipMeta(item, info.type, now)
         }
-        ClipMeta(item, info.type, now)
+        if (pinScale > 0.01f) {
+            Icon(
+                imageVector = PanelIcons.PushPin,
+                contentDescription = stringResource(R.string.panel_clip_pinned_badge),
+                tint = colors.vurgu,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .size(14.dp)
+                    .graphicsLayer {
+                        scaleX = pinScale
+                        scaleY = pinScale
+                        rotationZ = (1f - pinScale) * -45f
+                        alpha = pinScale.coerceIn(0f, 1f)
+                    },
+            )
+        }
     }
 }
 
@@ -494,7 +552,7 @@ private fun HistoryOffNotice(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .padding(top = 6.dp)
             .clip(RubyTheme.corners.shape(12.dp))
-            .background(colors.yuzey2)
+            .background(colors.yuzey2.asSurface())
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -537,7 +595,12 @@ private fun ClipboardPanelPreview() = PanelPreviewFrame {
 @Preview(widthDp = 390, heightDp = 216)
 @Composable
 private fun ClipboardPanelLightPreview() = PanelPreviewFrame(dark = false) {
-    ClipboardPanel(previewClips(System.currentTimeMillis()), KeyboardSettings(), {}, Modifier.height(216.dp))
+    ClipboardPanel(
+        previewClips(System.currentTimeMillis()),
+        KeyboardSettings(background = KeyboardBackground.IMAGE, keyOpacityPercent = 70),
+        {},
+        Modifier.height(216.dp),
+    )
 }
 
 @Preview(widthDp = 390, heightDp = 216)

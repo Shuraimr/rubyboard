@@ -33,6 +33,14 @@ interface SuggestionEngine {
         limit: Int = 4,
     ): List<String>
 
+    /**
+     * Probability distribution of the next letter after [prefix] (lowercase keys, sums to ~1), from word frequencies,
+     * learned words and the bigram with [previousWord]. Used for adaptive hit areas. Must be fast (< 1 ms).
+     * [prefix]'ten sonraki harfin olasılık dağılımı (küçük harf anahtarlar, toplamı ~1); sıklık, öğrenilenler ve
+     * [previousWord] ikilisinden. Uyarlanır dokunma alanı için. Hızlı olmalı (< 1 ms).
+     */
+    fun nextCharProbabilities(language: Language, prefix: String, previousWord: String?): Map<Char, Float> = emptyMap()
+
     /** Learn a committed word (and the pair with [previousWord]). / Yazılan kelimeyi (ve öncekiyle ikilisini) öğren. */
     fun learn(language: Language, word: String, previousWord: String?)
 

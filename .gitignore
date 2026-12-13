@@ -20,3 +20,5 @@ keystore.properties
 
 # Local release output / Yerel sürüm çıktısı
 dist/
+hs_err_pid*.log
+replay_pid*.log

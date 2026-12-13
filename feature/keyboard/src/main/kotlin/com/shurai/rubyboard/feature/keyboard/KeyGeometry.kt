@@ -18,8 +18,10 @@ class KeyGeometry(
     val regionLeft: Float,
     val regionWidth: Float,
     keyHeight: Float,
-    hGap: Float,
-    vGap: Float,
+    /** Horizontal gap between keys. / Tuşlar arası yatay boşluk. */
+    val hGap: Float,
+    /** Vertical gap between rows. / Satırlar arası dikey boşluk. */
+    val vGap: Float,
     padding: Float,
 ) {
     val keys: List<KeyDef> = layout.rows.flatMap { it.keys }
@@ -76,6 +78,20 @@ class KeyGeometry(
     fun centerY(i: Int): Float = (top[i] + bottom[i]) / 2f
     fun width(i: Int): Float = right[i] - left[i]
     fun height(i: Int): Float = bottom[i] - top[i]
+
+    val rowCount: Int get() = rowTop.size
+
+    /** First key index of row [r]. / [r]. satırın ilk tuş indeksi. */
+    fun rowFirst(r: Int): Int = rowStart[r]
+
+    /** One past the last key index of row [r]. / [r]. satırın son tuş indeksinin bir fazlası. */
+    fun rowEnd(r: Int): Int = rowStart[r + 1]
+
+    /** Row of key [i]. / [i]. tuşun satırı. */
+    fun rowOf(i: Int): Int {
+        for (r in 0 until rowCount) if (i < rowStart[r + 1]) return r
+        return rowCount - 1
+    }
 
     /** True inside the keys' horizontal band (one-handed free side excluded). / Tuş bandının içinde mi. */
     fun inKeyRegion(x: Float): Boolean = x >= regionLeft && x <= regionLeft + regionWidth

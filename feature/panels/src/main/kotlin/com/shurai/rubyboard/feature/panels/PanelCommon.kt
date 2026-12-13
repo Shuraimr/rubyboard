@@ -1,30 +1,53 @@
-// Small building blocks shared by the strip and the panels: round icon buttons, auto-repeating press, preview frame.
-// Şerit ve panellerin ortak küçük parçaları: yuvarlak simge düğmeleri, basılı tutunca yinelenen basış, önizleme çerçevesi.
+// Small building blocks shared by the strip and the panels: round icon buttons, auto-repeating press,
+// anchored overlays, surface opacity over an image background, edge fade of scrolling rows, preview frame.
+// Şerit ve panellerin ortak küçük parçaları: yuvarlak simge düğmeleri, basılı tutunca yinelenen basış,
+// çapalı katmanlar, resimli arka planda yüzey opaklığı, kayan satırların kenar solması, önizleme çerçevesi.
 package com.shurai.rubyboard.feature.panels
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
+import com.shurai.rubyboard.core.model.KeyboardSettings
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -33,9 +56,43 @@ import kotlin.math.roundToInt
 /** Strip height per Figma (Şerit 229:1415). / Figma'ya göre şerit yüksekliği. */
 val StripHeight: Dp = 48.dp
 
+// ---------------------------------------------------------------- Surface opacity / Yüzey opaklığı
+
+private val LocalSurfaceAlpha = staticCompositionLocalOf { 1f }
+
 /**
- * 44 dp round icon button of the strip. [selected] fills it with ton (Figma "Gizli mod" left button).
- * Şeridin 44 dp yuvarlak simge düğmesi. [selected] onu ton ile doldurur (Figma "Gizli mod" sol düğmesi).
+ * Sets the opacity of filled surfaces below from the settings (image background → keyOpacityPercent).
+ * null keeps the inherited value. / Alttaki dolu yüzeylerin opaklığını ayarlardan belirler; null miras alır.
+ */
+@Composable
+internal fun ProvideSurfaceAlpha(settings: KeyboardSettings?, content: @Composable () -> Unit) {
+    if (settings == null) {
+        content()
+    } else {
+        CompositionLocalProvider(LocalSurfaceAlpha provides surfaceAlpha(settings), content = content)
+    }
+}
+
+/**
+ * A surface colour token as painted on a panel/strip surface, so an image background shows through.
+ * Popups (card menu, tone picker) do not use it: they float over content and must stay readable.
+ * Panel/şerit yüzeyine boyanan renk token'ı; resimli arka plan görünsün diye. Açılır katmanlar kullanmaz:
+ * içeriğin üstünde durur, okunaklı kalmalıdır.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun Color.asSurface(): Color {
+    val a = LocalSurfaceAlpha.current
+    return if (a >= 1f) this else copy(alpha = alpha * a)
+}
+
+// ---------------------------------------------------------------- Icon button / Simge düğmesi
+
+/**
+ * 40 dp round icon button of the strip with a 22 dp icon. [selected] fills it with ton; pressing shows a
+ * soft fill and a slight shrink. [badge] draws a small vurgu dot (e.g. a new clip).
+ * Şeridin 22 dp simgeli 40 dp yuvarlak düğmesi. [selected] ton ile doldurur; basınca yumuşak dolgu ve hafif
+ * küçülme. [badge] küçük bir vurgu noktası çizer (ör. yeni kopya).
  */
 @Composable
 internal fun StripIconButton(
@@ -45,68 +102,128 @@ internal fun StripIconButton(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
-    size: Dp = 44.dp,
-    iconSize: Dp = 24.dp,
+    size: Dp = 40.dp,
+    iconSize: Dp = 22.dp,
+    badge: Boolean = false,
 ) {
     val colors = RubyTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected -> colors.ton.asSurface()
+            pressed -> colors.yazi.copy(alpha = 0.10f)
+            else -> colors.yazi.copy(alpha = 0f)
+        },
+        animationSpec = fadeSpec(MotionMs.FAST),
+        label = "stripButtonBg",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (selected) colors.tonUstu else colors.yazi,
+        animationSpec = fadeSpec(MotionMs.SHORT),
+        label = "stripButtonTint",
+    )
     Box(
         modifier = modifier
             .size(size)
+            .pressScale(pressed, 0.92f)
             .clip(RubyTheme.corners.pill)
-            .background(if (selected) colors.ton else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (selected) colors.tonUstu else colors.yazi,
-            modifier = Modifier.size(iconSize).alpha(if (enabled) 1f else 0.38f),
+            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+            modifier = Modifier.size(iconSize),
         )
-    }
-}
-
-/**
- * Fires [onPress] on touch-down, then again every [intervalMs] after [initialDelayMs] while held
- * (arrow keys, backspace). Why our own gesture: clickable fires on release, which feels late on a keyboard.
- * Dokunuşta [onPress] çağırır; basılı tutuldukça [initialDelayMs] sonra her [intervalMs]'de yineler
- * (oklar, silme). Neden kendi hareketimiz: clickable bırakınca tetikler, klavyede geç hissettirir.
- */
-internal fun Modifier.repeatingPress(
-    enabled: Boolean = true,
-    initialDelayMs: Long = 400,
-    intervalMs: Long = 50,
-    onPress: () -> Unit,
-): Modifier = if (!enabled) this else this.pointerInput(initialDelayMs, intervalMs) {
-    // Callers pass a lambda that reads rememberUpdatedState, so the key can stay constant.
-    // Çağıranlar rememberUpdatedState okuyan bir lambda verir; böylece anahtar sabit kalabilir.
-    val press = onPress
-    coroutineScope {
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            down.consume()
-            press()
-            val job = launch {
-                delay(initialDelayMs)
-                while (true) {
-                    press()
-                    delay(intervalMs)
-                }
-            }
-            waitForUpOrCancellation()
-            job.cancel()
+        val dot by animateFloatAsState(if (badge) 1f else 0f, moveSpec(), label = "badge")
+        if (dot > 0f) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .offset(x = iconSize / 2, y = -iconSize / 2)
+                    .size(7.dp)
+                    .graphicsLayer {
+                        scaleX = dot
+                        scaleY = dot
+                        alpha = dot.coerceIn(0f, 1f)
+                    }
+                    .background(colors.vurgu, CircleShape),
+            )
         }
     }
 }
 
+// ---------------------------------------------------------------- Repeating press / Yinelenen basış
+
+/**
+ * Fires [onPress] on touch-down, then again every [intervalMs] after [initialDelayMs] while held
+ * (arrow keys, backspace). Why our own gesture: clickable fires on release, which feels late on a keyboard.
+ * [onPressedChange] reports down/up so the key can show press feedback.
+ * Dokunuşta [onPress] çağırır; basılı tutuldukça [initialDelayMs] sonra her [intervalMs]'de yineler
+ * (oklar, silme). Neden kendi hareketimiz: clickable bırakınca tetikler, klavyede geç hissettirir.
+ * [onPressedChange] basma/bırakmayı bildirir; tuş basış geri bildirimi gösterebilir.
+ */
+@Composable
+internal fun Modifier.repeatingPress(
+    enabled: Boolean = true,
+    initialDelayMs: Long = 400,
+    intervalMs: Long = 50,
+    onPressedChange: (Boolean) -> Unit = {},
+    onPress: () -> Unit,
+): Modifier {
+    val press by rememberUpdatedState(onPress)
+    val pressedChange by rememberUpdatedState(onPressedChange)
+    return if (!enabled) this else this.pointerInput(initialDelayMs, intervalMs) {
+        coroutineScope {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                pressedChange(true)
+                press()
+                val job = launch {
+                    delay(initialDelayMs)
+                    while (true) {
+                        press()
+                        delay(intervalMs)
+                    }
+                }
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    job.cancel()
+                    pressedChange(false)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Anchored overlay / Çapalı katman
+
 /**
  * Places [content] centred on [anchor] (panel coordinates), below or above it, clamped inside the parent.
+ * [progress] 0..1 scales and fades it from the anchor point, so a menu grows out of the card / emoji it belongs to.
  * Why not Popup: IME windows cannot reliably host extra windows, so overlays live inside the panel.
  * [content]'i [anchor]'a (panel koordinatları) ortalı, altına ya da üstüne, ebeveynin içinde tutarak yerleştirir.
+ * [progress] 0..1 onu çapa noktasından büyütüp belirginleştirir; menü ait olduğu karttan / emojiden doğar.
  * Neden Popup değil: IME pencereleri ek pencereleri güvenle taşıyamaz; katmanlar panelin içinde yaşar.
  */
 @Composable
-internal fun AnchoredOverlay(anchor: Rect, preferAbove: Boolean, content: @Composable () -> Unit) {
+internal fun AnchoredOverlay(
+    anchor: Rect,
+    preferAbove: Boolean,
+    progress: () -> Float = { 1f },
+    content: @Composable () -> Unit,
+) {
     Layout(content = content, modifier = Modifier.fillMaxSize()) { measurables, constraints ->
         val placeable = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
         val gap = 4.dp.roundToPx()
@@ -121,9 +238,74 @@ internal fun AnchoredOverlay(anchor: Rect, preferAbove: Boolean, content: @Compo
             preferAbove -> below.coerceIn(0, maxY)
             else -> above.coerceIn(0, maxY)
         }
-        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(x, y) }
+        // Grow from the point of the overlay nearest the anchor's centre.
+        // Katmanın çapa merkezine en yakın noktasından büyü.
+        val w = placeable.width.coerceAtLeast(1).toFloat()
+        val h = placeable.height.coerceAtLeast(1).toFloat()
+        val origin = TransformOrigin(
+            ((anchor.center.x - x) / w).coerceIn(0f, 1f),
+            ((anchor.center.y - y) / h).coerceIn(0f, 1f),
+        )
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.placeWithLayer(x, y) {
+                val p = progress()
+                val s = 0.6f + 0.4f * p
+                scaleX = s
+                scaleY = s
+                alpha = p.coerceIn(0f, 1f)
+                transformOrigin = origin
+            }
+        }
     }
 }
+
+// ---------------------------------------------------------------- Edge fade / Kenar solması
+
+/**
+ * Fades the content out at the edge(s) it can still scroll towards, so a scrolling toolbar reads as
+ * "there is more" instead of looking cut off. The black/transparent pair is an alpha mask (DstIn), not a
+ * visible colour. Reads scroll position only in the draw phase: no recomposition while scrolling.
+ * İçeriği hâlâ kaydırılabilen kenar(lar)da soldurur; kayan araç çubuğu kesik değil "devamı var" gibi okunur.
+ * Siyah/saydam çifti görünür bir renk değil, alfa maskesidir (DstIn). Kaydırma konumunu yalnız çizimde
+ * okur: kayarken yeniden oluşturma yok.
+ */
+internal fun Modifier.fadingEdges(state: ScrollState, edge: Dp = 20.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val e = edge.toPx()
+        if (e <= 0f) return@drawWithContent
+        val start = (state.value / e).coerceIn(0f, 1f)
+        val end = ((state.maxValue - state.value) / e).coerceIn(0f, 1f)
+        if (start > 0f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = 1f - start),
+                    1f to Color.Black,
+                    startX = 0f,
+                    endX = e,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(e, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (end > 0f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Black,
+                    1f to Color.Black.copy(alpha = 1f - end),
+                    startX = size.width - e,
+                    endX = size.width,
+                ),
+                topLeft = Offset(size.width - e, 0f),
+                size = Size(e, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+// ---------------------------------------------------------------- Preview / Önizleme
 
 /** Preview frame: theme + keyboard background. / Önizleme çerçevesi: tema + klavye zemini. */
 @Composable

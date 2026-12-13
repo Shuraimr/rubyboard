@@ -11,10 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.shurai.rubyboard.core.model.ColorSchemeId
+import com.shurai.rubyboard.core.model.KeyboardFont
 
 private val LocalRubyColors = staticCompositionLocalOf { TelaDark }
 private val LocalRubyCorners = staticCompositionLocalOf { RubyCorners(scale = 1f) }
 private val LocalRubyIsDark = staticCompositionLocalOf { true }
+private val LocalRubyMotion = staticCompositionLocalOf { true }
 
 object RubyTheme {
     val colors: RubyColors
@@ -31,6 +34,12 @@ object RubyTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalRubyIsDark.current
+
+    /** False when the user or the system turned animations off. / Kullanıcı ya da sistem animasyonları kapattıysa false. */
+    val animationsEnabled: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRubyMotion.current
 }
 
 /**
@@ -43,6 +52,9 @@ fun RubyTheme(
     dark: Boolean? = null,
     dynamic: Boolean = false,
     cornerPercent: Int = 100,
+    scheme: ColorSchemeId = ColorSchemeId.TELA,
+    font: KeyboardFont = KeyboardFont.INTER,
+    animations: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val isDark = dark ?: isSystemInDarkTheme()
@@ -51,17 +63,23 @@ fun RubyTheme(
     val colors = if (dynamic) {
         remember(context, isDark, configuration) { dynamicRubyColors(context, isDark) }
     } else {
-        if (isDark) TelaDark else TelaLight
+        val pair = RubyColorSchemes[scheme] ?: (TelaDark to TelaLight)
+        if (isDark) pair.first else pair.second
     }
     val corners = remember(cornerPercent) { RubyCorners(scale = cornerPercent.coerceIn(0, 100) / 100f) }
     val materialScheme = remember(colors, isDark) { colors.toMaterialScheme(isDark) }
-    val typography = remember { rubyTypography() }
+    val typography = remember(font) { rubyTypography(font.fontFamily()) }
+    // System animator scale 0 always wins over the in-app switch. / Sistem animasyon ölçeği 0 ise her zaman kapalı.
+    val systemAnimations = remember(context) {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
     val shapes = remember(corners) { corners.toMaterialShapes() }
 
     CompositionLocalProvider(
         LocalRubyColors provides colors,
         LocalRubyCorners provides corners,
         LocalRubyIsDark provides isDark,
+        LocalRubyMotion provides (animations && systemAnimations),
     ) {
         MaterialTheme(colorScheme = materialScheme, typography = typography, shapes = shapes, content = content)
     }

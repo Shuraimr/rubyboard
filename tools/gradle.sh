@@ -5,6 +5,10 @@
 # Neden flock: birden çok ajan derlemek isteyebilir; kilit onları sıraya koyar, yalnız bir derleme çalışır.
 # Usage / Kullanım: tools/gradle.sh :core:model:compileKotlin
 cd "$(dirname "$0")/.." || exit 1
-exec flock /tmp/rubyboard-gradle.lock \
+# Other RUBY projects (launcher) build on this machine too: wait until no Gradle build of any project runs.
+# Bu makinede başka RUBY projeleri (launcher) de derlenir: hiçbir projenin Gradle derlemesi kalmayana kadar bekle.
+exec flock /tmp/rubyboard-gradle.lock bash -c '
+  while pgrep -f '[G]radleWrapperMain' >/dev/null; do sleep 10; done
+  exec "$@"' _ \
   systemd-run --user --scope --quiet -p MemoryMax=3G \
   nice -n 19 ionice -c3 nix develop -c ./gradlew --console=plain "$@"

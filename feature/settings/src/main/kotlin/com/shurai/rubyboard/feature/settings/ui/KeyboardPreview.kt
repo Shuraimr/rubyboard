@@ -1,12 +1,15 @@
 // Static keyboard picture for the Appearance screen (A05 "canlı önizleme") and the main list card (A02 "mini önizleme").
 // Why not feature:keyboard: settings must not depend on the IME module; a token-only drawing is enough to judge
 // theme, corners, borders, height, layout and one-handed width, and it follows every change instantly.
+// Round 2: also colour scheme (via RubyTheme), key font, label size and the background image with dim/key opacity.
 //
 // Görünüm ekranı (A05 "canlı önizleme") ve ana liste kartı (A02 "mini önizleme") için durağan klavye resmi.
 // Neden feature:keyboard değil: ayarlar IME modülüne bağlanmamalı; yalnız token'larla çizim tema, köşe, kenar,
 // yükseklik, düzen ve tek el genişliğini görmeye yeter ve her değişikliği anında izler.
+// 2. tur: renk şeması (RubyTheme ile), tuş yazı tipi, yazı boyutu ve karartma/tuş opaklığıyla arka plan resmi de.
 package com.shurai.rubyboard.feature.settings.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -37,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.rubyboard.core.designsystem.icon.RubyIcons
 import com.shurai.rubyboard.core.designsystem.icon.SettingsIcons
-import com.shurai.rubyboard.core.designsystem.theme.Inter
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
+import com.shurai.rubyboard.core.designsystem.theme.fontFamily
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.Language
 import com.shurai.rubyboard.core.model.OneHandedMode
@@ -61,6 +67,8 @@ private enum class KeyKind { LETTER, FUNCTION, ENTER }
 /**
  * @param mini tiny thumbnail (A02 card): no strip, no hints, fixed height. / küçük resim (A02 kartı): şerit ve ipucu yok.
  * @param spaceLabel label on the space bar (active language name). / boşluk tuşundaki etiket (etkin dil adı).
+ * @param backgroundImage decoded background picture, drawn only when non-null (the caller decodes off the main thread).
+ *   Çözülmüş arka plan resmi; yalnız null değilse çizilir (çağıran ana iş parçacığı dışında çözer).
  */
 @Composable
 internal fun KeyboardPreview(
@@ -68,67 +76,96 @@ internal fun KeyboardPreview(
     spaceLabel: String,
     modifier: Modifier = Modifier,
     mini: Boolean = false,
+    backgroundImage: ImageBitmap? = null,
 ) {
     val c = RubyTheme.colors
     val factor = if (mini) 1f else HEIGHT_FACTORS[settings.heightStep.coerceIn(0, HEIGHT_FACTORS.lastIndex)]
     val keyH: Dp = if (mini) 13.dp else 42.dp * factor
     val gap: Dp = if (mini) 2.dp else 5.dp
     val radius: Dp = if (mini) 3.dp else 8.dp
-    val font: TextUnit = if (mini) 6.sp else 18.sp
+    val labelScale = settings.labelScalePercent.coerceIn(80, 130) / 100f
+    val font: TextUnit = (if (mini) 6.sp else 18.sp) * labelScale
+    val family = settings.font.fontFamily()
+    // Key surfaces become see-through only over a picture; on the theme background they stay solid.
+    // Tuş yüzeyleri yalnız resim üstünde saydamlaşır; tema arka planında dolu kalır.
+    val keyAlpha = if (backgroundImage != null) settings.keyOpacityPercent.coerceIn(40, 100) / 100f else 1f
     val rows = rowsFor(settings)
     val oneHanded = !mini && settings.oneHanded != OneHandedMode.OFF
 
-    Column(
+    Box(
         modifier
             .clip(RubyTheme.corners.shape(if (mini) 8.dp else 24.dp))
-            .background(c.yuzey1)
-            .padding(horizontal = if (mini) 3.dp else 6.dp, vertical = if (mini) 3.dp else 6.dp),
+            .background(c.yuzey1),
     ) {
-        if (!mini) SuggestionStrip(settings.activeLanguage)
-        Box(
-            Modifier.fillMaxWidth(),
-            contentAlignment = when (settings.oneHanded) {
-                OneHandedMode.RIGHT -> Alignment.CenterEnd
-                else -> Alignment.CenterStart
-            },
+        if (backgroundImage != null) {
+            Image(backgroundImage, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            // Same dimming as the keyboard: theme base colour over the picture. / Klavyeyle aynı karartma: zemin rengi.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(c.zemin.copy(alpha = settings.backgroundDimPercent.coerceIn(0, 80) / 100f)),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (mini) 3.dp else 6.dp, vertical = if (mini) 3.dp else 6.dp),
         ) {
-            Column(
-                Modifier.fillMaxWidth(if (oneHanded) 0.87f else 1f),
-                verticalArrangement = Arrangement.spacedBy(gap),
+            if (!mini) SuggestionStrip(settings.activeLanguage, family)
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = when (settings.oneHanded) {
+                    OneHandedMode.RIGHT -> Alignment.CenterEnd
+                    else -> Alignment.CenterStart
+                },
             ) {
-                val ctx = KeyCtx(keyH, gap, radius, font, settings.keyBorders, mini)
-                if (settings.numberRow) {
-                    KeyRow(ctx) { "1234567890".forEach { Key(ctx, it.toString()) } }
-                }
-                rows.forEachIndexed { i, row ->
-                    val hints = !mini && !settings.numberRow && i == 0
-                    KeyRow(ctx) {
-                        if (i == 2) Key(ctx, icon = SettingsIcons.ShiftArrow, kind = KeyKind.FUNCTION, weight = 1.5f)
-                        // Row 2 of a 9-key EN layout is centred with half-key spacers. / 9 tuşlu satır yarım boşlukla ortalanır.
-                        val pad = if (i == 1 && row.length < rows[0].length) (rows[0].length - row.length) / 2f else 0f
-                        if (pad > 0f) Spacer(Modifier.weight(pad))
-                        row.forEachIndexed { k, ch ->
-                            Key(ctx, ch.toString(), hint = if (hints && k < 10) ((k + 1) % 10).toString() else null)
-                        }
-                        if (pad > 0f) Spacer(Modifier.weight(pad))
-                        if (i == 2) Key(ctx, icon = SettingsIcons.Backspace, kind = KeyKind.FUNCTION, weight = 1.5f)
+                Column(
+                    Modifier.fillMaxWidth(if (oneHanded) 0.87f else 1f),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    val ctx = KeyCtx(keyH, gap, radius, font, settings.keyBorders, mini, family, keyAlpha)
+                    if (settings.numberRow) {
+                        KeyRow(ctx) { "1234567890".forEach { Key(ctx, it.toString()) } }
                     }
-                }
-                KeyRow(ctx) {
-                    Key(ctx, "?123", kind = KeyKind.FUNCTION, weight = 1.5f, small = true)
-                    Key(ctx, ",")
-                    if (settings.showEmojiKey) Key(ctx, icon = SettingsIcons.Mood, kind = KeyKind.FUNCTION)
-                    if (settings.showLanguageKey) Key(ctx, icon = RubyIcons.Public, kind = KeyKind.FUNCTION)
-                    Key(ctx, spaceLabel, weight = 5f, small = true, dim = true)
-                    Key(ctx, ".")
-                    Key(ctx, icon = SettingsIcons.KeyboardReturn, kind = KeyKind.ENTER, weight = 1.5f)
+                    rows.forEachIndexed { i, row ->
+                        val hints = !mini && !settings.numberRow && i == 0
+                        KeyRow(ctx) {
+                            if (i == 2) Key(ctx, icon = SettingsIcons.ShiftArrow, kind = KeyKind.FUNCTION, weight = 1.5f)
+                            // Row 2 of a 9-key EN layout is centred with half-key spacers. / 9 tuşlu satır yarım boşlukla ortalanır.
+                            val pad = if (i == 1 && row.length < rows[0].length) (rows[0].length - row.length) / 2f else 0f
+                            if (pad > 0f) Spacer(Modifier.weight(pad))
+                            row.forEachIndexed { k, ch ->
+                                Key(ctx, ch.toString(), hint = if (hints && k < 10) ((k + 1) % 10).toString() else null)
+                            }
+                            if (pad > 0f) Spacer(Modifier.weight(pad))
+                            if (i == 2) Key(ctx, icon = SettingsIcons.Backspace, kind = KeyKind.FUNCTION, weight = 1.5f)
+                        }
+                    }
+                    KeyRow(ctx) {
+                        Key(ctx, "?123", kind = KeyKind.FUNCTION, weight = 1.5f, small = true)
+                        Key(ctx, ",")
+                        if (settings.showEmojiKey) Key(ctx, icon = SettingsIcons.Mood, kind = KeyKind.FUNCTION)
+                        if (settings.showLanguageKey) Key(ctx, icon = RubyIcons.Public, kind = KeyKind.FUNCTION)
+                        Key(ctx, spaceLabel, weight = 5f, small = true, dim = true)
+                        Key(ctx, ".")
+                        Key(ctx, icon = SettingsIcons.KeyboardReturn, kind = KeyKind.ENTER, weight = 1.5f)
+                    }
                 }
             }
         }
     }
 }
 
-private class KeyCtx(val h: Dp, val gap: Dp, val radius: Dp, val font: TextUnit, val borders: Boolean, val mini: Boolean)
+private class KeyCtx(
+    val h: Dp,
+    val gap: Dp,
+    val radius: Dp,
+    val font: TextUnit,
+    val borders: Boolean,
+    val mini: Boolean,
+    val family: FontFamily,
+    val keyAlpha: Float,
+)
 
 @Composable
 private fun KeyRow(ctx: KeyCtx, content: @Composable RowScope.() -> Unit) {
@@ -164,7 +201,8 @@ private fun RowScope.Key(
             .weight(weight)
             .fillMaxHeight()
             .clip(shape)
-            .background(bg)
+            // Enter keeps its full accent so the main action stays obvious. / Giriş tam vurguda kalır, ana eylem belli olsun.
+            .background(if (kind == KeyKind.ENTER) bg else bg.copy(alpha = bg.alpha * ctx.keyAlpha))
             .then(if (ctx.borders && kind == KeyKind.LETTER) Modifier.border(1.dp, c.kenar, shape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -174,7 +212,7 @@ private fun RowScope.Key(
             Text(
                 label,
                 style = TextStyle(
-                    fontFamily = Inter,
+                    fontFamily = ctx.family,
                     fontSize = if (small) ctx.font * 0.7f else ctx.font,
                     fontWeight = if (small) FontWeight.Medium else FontWeight.Normal,
                     color = fg,
@@ -188,7 +226,7 @@ private fun RowScope.Key(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 2.dp, end = 4.dp),
-                style = TextStyle(fontFamily = Inter, fontSize = 9.sp, color = c.yazi2),
+                style = TextStyle(fontFamily = ctx.family, fontSize = 9.sp, color = c.yazi2),
             )
         }
     }
@@ -196,7 +234,7 @@ private fun RowScope.Key(
 
 /** Suggestion strip as in A05 (apps icon, three words with the middle one bold, mic). / A05'teki öneri şeridi. */
 @Composable
-private fun SuggestionStrip(language: Language) {
+private fun SuggestionStrip(language: Language, family: FontFamily) {
     val c = RubyTheme.colors
     val words = if (language == Language.TR) listOf("merh", "merhaba", "merhabalar") else listOf("hell", "hello", "help")
     Row(
@@ -213,7 +251,7 @@ private fun SuggestionStrip(language: Language) {
                 Text(
                     w,
                     style = TextStyle(
-                        fontFamily = Inter,
+                        fontFamily = family,
                         fontSize = 15.sp,
                         fontWeight = if (i == 1) FontWeight.SemiBold else FontWeight.Normal,
                         color = c.yazi,

@@ -173,7 +173,7 @@ internal fun MainScreen(
 @Composable
 private fun AppearanceCard(controller: SettingsController, onClick: () -> Unit) {
     val s = controller.current
-    val colour = stringResource(if (s.dynamicColor) R.string.set_colour_dynamic else R.string.set_colour_tela)
+    val colour = if (s.dynamicColor) stringResource(R.string.set_colour_dynamic) else schemeLabel(s.colorScheme)
     PlainCard(Modifier.clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             KeyboardPreview(

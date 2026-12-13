@@ -50,4 +50,9 @@ data class KeyboardState(
      * Emoji arama alanı açıkken null değil: yazılan tuşlar uygulamaya değil bu sorguya gider.
      */
     val emojiSearchQuery: String? = null,
+    /**
+     * Probability of each next letter (lowercase) for the word being typed; empty when unknown or the feature is off.
+     * Yazılan kelime için her sonraki harfin (küçük harf) olasılığı; bilinmiyorsa ya da özellik kapalıysa boş.
+     */
+    val nextCharWeights: Map<Char, Float> = emptyMap(),
 )

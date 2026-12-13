@@ -65,6 +65,7 @@ fun RubyboardSettingsApp(
     onImportDictionary: () -> Unit,
     versionName: String,
     modifier: Modifier = Modifier,
+    onPickBackgroundImage: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(settingsRepository) { SettingsController(settingsRepository, scope) }
@@ -80,6 +81,9 @@ fun RubyboardSettingsApp(
         },
         dynamic = s.dynamicColor,
         cornerPercent = s.cornerPercent,
+        scheme = s.colorScheme,
+        font = s.font,
+        animations = s.animations,
     ) {
         Box(
             modifier
@@ -99,6 +103,7 @@ fun RubyboardSettingsApp(
                     onOpenLauncherUpdates = onOpenLauncherUpdates,
                     onExportDictionary = onExportDictionary,
                     onImportDictionary = onImportDictionary,
+                    onPickBackgroundImage = onPickBackgroundImage,
                     versionName = versionName,
                 )
             }
@@ -117,6 +122,7 @@ private fun SettingsNavHost(
     onOpenLauncherUpdates: () -> Unit,
     onExportDictionary: () -> Unit,
     onImportDictionary: () -> Unit,
+    onPickBackgroundImage: () -> Unit,
     versionName: String,
 ) {
     // The wizard stays until the user taps "Done" on step 3, and comes back if the keyboard gets disabled.
@@ -143,16 +149,22 @@ private fun SettingsNavHost(
 
     // Key: wizard vs. top screen, plus depth so the animation knows push vs. pop.
     // Anahtar: sihirbaz ya da üst ekran, ayrıca derinlik; animasyon ileri mi geri mi anlasın.
+    val animate = RubyTheme.animationsEnabled
     val target = if (showWizard) NavTarget(null, 0) else NavTarget(Screen.valueOf(stack.last()), stack.size)
     AnimatedContent(
         targetState = target,
         transitionSpec = {
             val forward = targetState.depth >= initialState.depth
             val dir = if (forward) 1 else -1
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(tween(280)) { w -> dir * w / 4 } + fadeIn(tween(220, delayMillis = 40)),
-                initialContentExit = slideOutHorizontally(tween(280)) { w -> -dir * w / 4 } + fadeOut(tween(160)),
-            ).apply { targetContentZIndex = if (forward) 1f else 0f }
+            // Animations off (in-app or system): switch screens instantly. / Animasyon kapalı: ekran anında değişir.
+            if (!animate) {
+                ContentTransform(fadeIn(tween(0)), fadeOut(tween(0)))
+            } else {
+                ContentTransform(
+                    targetContentEnter = slideInHorizontally(tween(280)) { w -> dir * w / 4 } + fadeIn(tween(220, delayMillis = 40)),
+                    initialContentExit = slideOutHorizontally(tween(280)) { w -> -dir * w / 4 } + fadeOut(tween(160)),
+                ).apply { targetContentZIndex = if (forward) 1f else 0f }
+            }
         },
         label = "settings-nav",
     ) { t ->
@@ -172,7 +184,7 @@ private fun SettingsNavHost(
                 Screen.MAIN -> MainScreen(controller, learnedWords, versionName, onOpen = ::push)
                 Screen.LANGUAGES -> LanguagesScreen(controller, onBack = ::pop)
                 Screen.PREFERENCES -> PreferencesScreen(controller, onBack = ::pop)
-                Screen.APPEARANCE -> AppearanceScreen(controller, onBack = ::pop)
+                Screen.APPEARANCE -> AppearanceScreen(controller, onPickImage = onPickBackgroundImage, onBack = ::pop)
                 Screen.GLIDE -> GlideScreen(controller, onBack = ::pop)
                 Screen.CORRECTION -> CorrectionScreen(controller, onBack = ::pop)
                 Screen.DICTIONARY -> DictionaryScreen(

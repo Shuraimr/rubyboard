@@ -39,7 +39,10 @@ class RubyDictionary : SuggestionEngine {
 
     private class Loaded(val list: WordList) {
         val sink = CandidateSink(list.size)
+        val nextChar = NextCharIndex(list)
     }
+
+    private val charMass = CharMass()
 
     private class Cand(val word: String, val score: Float, val full: Boolean, val fullCost: Float)
 
@@ -170,6 +173,91 @@ class RubyDictionary : SuggestionEngine {
             else GLIDE_FREQ_W * baseLogFreq(d, w, idx) + contextBoost(s, w, prev)
         }, limit)
         result.map { TextRules.display(it.word, language) }
+    }
+
+    /**
+     * Next-letter distribution: damped dictionary mass (count^0.6, so frequent words lead without drowning the rest),
+     * plus the user's learned and personal words, plus a share for learned successors of [previousWord]. Forgotten
+     * and (when enabled) blocklisted words carry no mass. Empty map when nothing extends the prefix or it holds
+     * digits/symbols, so the keyboard simply falls back to plain hit areas.
+     * Sonraki harf dağılımı: sönümlü sözlük kütlesi (sayı^0,6; sık kelimeler öne geçer ama ötekileri boğmaz), artı
+     * kullanıcının öğrenilmiş ve kişisel kelimeleri, artı [previousWord]'ün öğrenilmiş ardıllarına bir pay. Unutulan ve
+     * (açıksa) engelli kelimelerin kütlesi yok. Öneki uzatan bir şey yoksa ya da rakam/simge varsa boş harita;
+     * klavye o zaman düz dokunma alanlarına döner.
+     */
+    override fun nextCharProbabilities(language: Language, prefix: String, previousWord: String?): Map<Char, Float> =
+        synchronized(lock) {
+            val d = dicts[language] ?: return emptyMap()
+            if (prefix.length >= TextRules.MAX_WORD) return emptyMap()
+            val p = TextRules.lower(prefix, language)
+            for (c in p) if (!TextRules.isWordChar(c)) return emptyMap()
+            val len = p.length
+            val acc = charMass
+            acc.clear()
+            val blocklist = if (blockOffensive) blocklists[language] else null
+            val nc = d.nextChar
+            nc.accumulate(p, blocklist, acc)
+            val s = learned[language]
+            if (s != null) {
+                // Forgotten dictionary words lose their mass. / Unutulan sözlük kelimeleri kütlesini kaybeder.
+                for ((w, c) in s.words) {
+                    if (w.length <= len || !w.startsWith(p) || !w[len].isLetter()) continue
+                    if (c == LearnedStore.FORGOTTEN) {
+                        if (w in s.userWords || blocklist?.isBlocked(w) == true) continue
+                        val idx = d.list.indexOf(w)
+                        if (idx >= 0) acc.add(w[len], -nc.weightOf(idx))
+                    } else if (c > 0 && allowed(language, w)) {
+                        acc.add(w[len], NextCharIndex.damp(nc.learnedRefCount * c))
+                    }
+                }
+                for (w in s.userWords) {
+                    if (w.length <= len || !w.startsWith(p) || !w[len].isLetter() || s.count(w) > 0) continue
+                    acc.add(w[len], NextCharIndex.damp(nc.learnedRefCount))
+                }
+            }
+            var total = positiveTotal(acc)
+            if (total <= 0.0) return emptyMap()
+
+            // Bigram: successors of the previous word get a share of the total that grows with evidence.
+            // İkili: önceki kelimenin ardılları, kanıtla büyüyen bir toplam payı alır.
+            val prev = previousWord?.let { TextRules.normalizeWord(it, language) }
+            val succ = if (prev != null && s != null) s.next[prev] else null
+            if (succ != null) {
+                var pairTotal = 0
+                for ((w, c) in succ) {
+                    if (c > 0 && w.length > len && w.startsWith(p) && w[len].isLetter() && allowed(language, w)) pairTotal += c
+                }
+                if (pairTotal > 0) {
+                    val share = minOf(PAIR_SHARE_MAX, PAIR_SHARE_PER_LN * ln(1.0 + pairTotal))
+                    // Mass so that the bigram part ends up as [share] of the new total. / İkili kısım yeni toplamın [share] payı olsun.
+                    val bigramMass = total * share / (1.0 - share)
+                    for ((w, c) in succ) {
+                        if (c > 0 && w.length > len && w.startsWith(p) && w[len].isLetter() && allowed(language, w)) {
+                            acc.add(w[len], bigramMass * c / pairTotal)
+                        }
+                    }
+                    total = positiveTotal(acc)
+                }
+            }
+
+            // Normalise, drop crumbs, keep the top 12, renormalise. / Normalleştir, kırıntıları at, ilk 12, yeniden normalleştir.
+            val idx = (0 until acc.size).filter { acc.mass[it] / total >= MIN_CHAR_P }
+                .sortedByDescending { acc.mass[it] }.take(MAX_CHARS)
+            if (idx.isEmpty()) return emptyMap()
+            var kept = 0.0
+            for (i in idx) kept += acc.mass[i]
+            val out = LinkedHashMap<Char, Float>(idx.size * 2)
+            for (i in idx) out[acc.chars[i]] = (acc.mass[i] / kept).toFloat()
+            out
+        }
+
+    private fun positiveTotal(acc: CharMass): Double {
+        var t = 0.0
+        for (i in 0 until acc.size) {
+            if (acc.mass[i] < 0.0) acc.mass[i] = 0.0 // float noise after subtracting forgotten words
+            t += acc.mass[i]
+        }
+        return t
     }
 
     override fun learn(language: Language, word: String, previousWord: String?): Unit = synchronized(lock) {
@@ -405,5 +493,9 @@ class RubyDictionary : SuggestionEngine {
         const val CONFIDENCE_MARGIN = 0.8f
         const val RARE_MARGIN = 3f
         const val GLIDE_FREQ_W = 0.5f
+        const val MIN_CHAR_P = 0.01
+        const val MAX_CHARS = 12
+        const val PAIR_SHARE_MAX = 0.7
+        const val PAIR_SHARE_PER_LN = 0.3
     }
 }

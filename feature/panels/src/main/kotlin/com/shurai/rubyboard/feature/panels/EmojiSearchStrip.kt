@@ -6,10 +6,14 @@ package com.shurai.rubyboard.feature.panels
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -38,11 +42,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.rubyboard.core.designsystem.icon.PanelIcons
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
 import com.shurai.rubyboard.core.model.KeyAction
+import com.shurai.rubyboard.core.model.KeyboardSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -54,8 +60,14 @@ fun EmojiSearchStrip(
     query: String,
     onAction: (KeyAction) -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** For surface opacity over an image background; null = opaque. / Resimli arka planda yüzey opaklığı. */
+    settings: KeyboardSettings? = null,
+) = ProvideSurfaceAlpha(settings) { EmojiSearchContent(query, onAction, modifier) }
+
+@Composable
+private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, modifier: Modifier) {
     val colors = RubyTheme.colors
+    val animate = RubyTheme.animationsEnabled
     val index by rememberEmojiIndex()
     // Searching ~1900 entries is cheap but still kept off the main thread so typing never stutters.
     // ~1900 girdide arama ucuz ama yazma hiç takılmasın diye yine ana iş parçacığı dışında.
@@ -67,7 +79,7 @@ fun EmojiSearchStrip(
     val listState = rememberLazyListState()
     LaunchedEffect(results) { if (results.isNotEmpty()) listState.scrollToItem(0) }
 
-    Column(modifier.fillMaxWidth().background(colors.yuzey1)) {
+    Column(modifier.fillMaxWidth().entrance()) {
         Box(Modifier.fillMaxWidth().height(StripHeight), contentAlignment = Alignment.CenterStart) {
             if (results.isEmpty() && query.isNotBlank() && index != null) {
                 Text(
@@ -81,6 +93,17 @@ fun EmojiSearchStrip(
                     items(results, key = { it }) { e ->
                         Box(
                             modifier = Modifier
+                                // Results that stay glide to their new slot; new ones fade in.
+                                // Kalan sonuçlar yeni yerine kayar; yeniler belirir.
+                                .animateItem(
+                                    fadeInSpec = if (animate) tween(MotionMs.SHORT) else null,
+                                    placementSpec = if (animate) {
+                                        spring(0.85f, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+                                    } else {
+                                        null
+                                    },
+                                    fadeOutSpec = null,
+                                )
                                 .size(width = 46.dp, height = 44.dp)
                                 .clip(RubyTheme.corners.shape(8.dp))
                                 .clickable(role = Role.Button) { onAction(KeyAction.PickEmoji(e)) },
@@ -98,7 +121,7 @@ fun EmojiSearchStrip(
                     .fillMaxWidth()
                     .height(40.dp)
                     .clip(RubyTheme.corners.pill)
-                    .background(colors.yuzey3),
+                    .background(colors.yuzey3.asSurface()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StripIconButton(

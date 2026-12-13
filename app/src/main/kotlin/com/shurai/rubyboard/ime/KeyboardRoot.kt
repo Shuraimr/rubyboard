@@ -5,7 +5,23 @@
 // Neden tuş alanı yüksekliği hatırlanır: paneller tuşların yerine geçer ve klavyeyi zıplatmamalı.
 package com.shurai.rubyboard.ime
 
+import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.shurai.rubyboard.core.model.KeyboardBackground
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +70,9 @@ internal fun KeyboardRoot(
         },
         dynamic = settings.dynamicColor,
         cornerPercent = settings.cornerPercent,
+        scheme = settings.colorScheme,
+        font = settings.font,
+        animations = settings.animations,
     ) {
         val density = LocalDensity.current
         // Fallback until the key area has been measured once (4 rows of ~52 dp). / Ölçülene kadar yedek yükseklik.
@@ -61,38 +80,104 @@ internal fun KeyboardRoot(
         val panelHeight = with(density) { keyAreaPx.toDp() }
         val search = state.emojiSearchQuery
 
-        Column(
+        val colors = RubyTheme.colors
+        val image = if (settings.background == KeyboardBackground.IMAGE) {
+            rememberBackground(settings.backgroundImagePath)
+        } else {
+            null
+        }
+        val animate = RubyTheme.animationsEnabled
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(RubyTheme.colors.yuzey1)
-                .windowInsetsPadding(WindowInsets.navigationBars),
+                .background(colors.yuzey1),
         ) {
-            if (search != null) {
-                EmojiSearchStrip(query = search, onAction = onAction, modifier = Modifier.fillMaxWidth())
-            } else {
-                KeyboardStrip(state = state, settings = settings, onAction = onAction, modifier = Modifier.fillMaxWidth())
+            if (image != null) {
+                Image(
+                    bitmap = image,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+                // Darkening with the theme's base colour keeps keys readable on any picture.
+                // Temanın zemin rengiyle karartma, tuşları her resimde okunaklı tutar.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(colors.zemin.copy(alpha = settings.backgroundDimPercent / 100f)),
+                )
             }
-            val panelModifier = Modifier.fillMaxWidth().height(panelHeight)
-            when (if (search != null) null else state.panel) {
-                Panel.EMOJI -> EmojiPanel(
-                    recents = emojiRecents,
-                    skinTone = skinTone,
-                    onAction = onAction,
-                    onSkinTone = onSkinTone,
-                    modifier = panelModifier,
-                )
-                Panel.CLIPBOARD -> ClipboardPanel(items = clips, settings = settings, onAction = onAction, modifier = panelModifier)
-                Panel.TEXT_EDIT -> TextEditPanel(state = state, onAction = onAction, modifier = panelModifier)
-                Panel.LANGUAGES -> LanguagePanel(state = state, settings = settings, onAction = onAction, modifier = panelModifier)
-                null -> KeyboardKeys(
-                    state = state,
-                    settings = settings,
-                    onAction = onAction,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { if (it.height > 0) keyAreaPx = it.height },
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                if (search != null) {
+                    EmojiSearchStrip(query = search, onAction = onAction, modifier = Modifier.fillMaxWidth(), settings = settings)
+                } else {
+                    KeyboardStrip(state = state, settings = settings, onAction = onAction, modifier = Modifier.fillMaxWidth())
+                }
+                val panelModifier = Modifier.fillMaxWidth().height(panelHeight)
+                val shown = if (search != null) null else state.panel
+                AnimatedContent(
+                    targetState = shown,
+                    transitionSpec = {
+                        if (animate) {
+                            (fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 24 }) togetherWith fadeOut(tween(90))
+                        } else {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        }
+                    },
+                    label = "panel",
+                ) { panel ->
+                    when (panel) {
+                        Panel.EMOJI -> EmojiPanel(
+                            recents = emojiRecents,
+                            skinTone = skinTone,
+                            onAction = onAction,
+                            onSkinTone = onSkinTone,
+                            modifier = panelModifier,
+                            settings = settings,
+                        )
+                        Panel.CLIPBOARD -> ClipboardPanel(items = clips, settings = settings, onAction = onAction, modifier = panelModifier)
+                        Panel.TEXT_EDIT -> TextEditPanel(state = state, onAction = onAction, modifier = panelModifier, settings = settings)
+                        Panel.LANGUAGES -> LanguagePanel(state = state, settings = settings, onAction = onAction, modifier = panelModifier)
+                        null -> KeyboardKeys(
+                            state = state,
+                            settings = settings,
+                            onAction = onAction,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { if (it.height > 0) keyAreaPx = it.height },
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+/**
+ * Decodes the copied background picture once per path, off the main thread, at most ~1440 px wide.
+ * Kopyalanan arka plan resmini yol başına bir kez, ana iş parçacığı dışında, en çok ~1440 px genişlikte çözer.
+ */
+@Composable
+private fun rememberBackground(path: String?): ImageBitmap? {
+    val image by produceState<ImageBitmap?>(initialValue = null, path) {
+        value = if (path == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(path, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / (sample * 2) >= 1440) sample *= 2
+                    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+    return image
 }

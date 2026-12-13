@@ -277,6 +277,8 @@ private fun OssLicencesDialog(onDismiss: () -> Unit) {
     val items = listOf(
         R.string.set_oss_material_icons to R.string.set_oss_material_icons_licence,
         R.string.set_oss_inter to R.string.set_oss_inter_licence,
+        R.string.set_oss_atkinson to R.string.set_oss_atkinson_licence,
+        R.string.set_oss_maple to R.string.set_oss_maple_licence,
         R.string.set_oss_frequencywords to R.string.set_oss_frequencywords_licence,
         R.string.set_oss_unicode to R.string.set_oss_unicode_licence,
         R.string.set_oss_androidx to R.string.set_oss_androidx_licence,
