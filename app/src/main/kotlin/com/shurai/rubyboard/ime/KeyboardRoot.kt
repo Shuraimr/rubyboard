@@ -45,6 +45,7 @@ import com.shurai.rubyboard.core.model.KeyboardState
 import com.shurai.rubyboard.core.model.Panel
 import com.shurai.rubyboard.core.model.ThemeMode
 import com.shurai.rubyboard.feature.keyboard.KeyboardKeys
+import com.shurai.rubyboard.feature.panels.ClipInputStrip
 import com.shurai.rubyboard.feature.panels.ClipboardPanel
 import com.shurai.rubyboard.feature.panels.EmojiPanel
 import com.shurai.rubyboard.feature.panels.EmojiSearchStrip
@@ -113,13 +114,16 @@ internal fun KeyboardRoot(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars),
             ) {
-                if (search != null) {
+                val clipInput = state.clipInput
+                if (clipInput != null) {
+                    ClipInputStrip(input = clipInput, items = clips, onAction = onAction, modifier = Modifier.fillMaxWidth(), settings = settings)
+                } else if (search != null) {
                     EmojiSearchStrip(query = search, onAction = onAction, modifier = Modifier.fillMaxWidth(), settings = settings)
                 } else {
                     KeyboardStrip(state = state, settings = settings, onAction = onAction, modifier = Modifier.fillMaxWidth())
                 }
                 val panelModifier = Modifier.fillMaxWidth().height(panelHeight)
-                val shown = if (search != null) null else state.panel
+                val shown = if (search != null || state.clipInput != null) null else state.panel
                 AnimatedContent(
                     targetState = shown,
                     transitionSpec = {

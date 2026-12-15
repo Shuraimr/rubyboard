@@ -34,12 +34,14 @@ data class LayoutParams(
     val englishLetters: Boolean
         get() = language == Language.EN || turkishLayout == TurkishLayout.EN_Q
 
-    /** English letters with Turkish letters on long-press. / Uzun basmada Türkçe harfli İngilizce harfler. */
+    /**
+     * English letters with Turkish letters on long-press. Always on for English letters: the user types Turkish on
+     * an English layout, so long-press on c g i o s u must give ç ğ ı ö ş ü first even when Turkish is not enabled.
+     * Uzun basmada Türkçe harfli İngilizce harfler. İngilizce harflerde hep açık: kullanıcı İngilizce düzende Türkçe
+     * yazar; Türkçe etkin olmasa da c g i o s u uzun basması önce ç ğ ı ö ş ü vermeli.
+     */
     val turkishOnLongPress: Boolean
-        get() = when (language) {
-            Language.TR -> turkishLayout == TurkishLayout.EN_Q
-            Language.EN -> turkishEnabled
-        }
+        get() = englishLetters
 }
 
 object KeyboardLayouts {

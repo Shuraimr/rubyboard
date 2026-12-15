@@ -64,8 +64,16 @@ sealed interface KeyAction {
     data class PasteClip(val text: String) : KeyAction
     data class PinClip(val id: Long, val pinned: Boolean) : KeyAction
     data class DeleteClip(val id: Long) : KeyAction
+    /** Update an existing clip's text in place (inline edit). / Var olan kopyanın metnini yerinde günceller. */
+    data class EditClip(val id: Long, val text: String) : KeyAction
     data object ClearClipboard : KeyAction
     data object DismissClipboardOffer : KeyAction
+    /** Clipboard panel search: start typing a query over the letters (resets it to ""). / Pano araması: harflerin üstünde sorgu yazmaya başla. */
+    data object StartClipSearch : KeyAction
+    /** Start editing a clip over the letters; [text] is its current text. Saving sends EditClip. / Kopyayı düzenlemeye başla; kaydetmek EditClip yollar. */
+    data class StartClipEdit(val id: Long, val text: String) : KeyAction
+    /** Leave clipboard search / edit and return to the clipboard panel. / Pano arama/düzenlemeden çık, panele dön. */
+    data object StopClipInput : KeyAction
 
     // Feedback hook: UI calls it on every key down. / Geri bildirim: arayüz her tuş basışında çağırır.
     data object KeyDownFeedback : KeyAction

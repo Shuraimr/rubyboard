@@ -104,8 +104,8 @@ private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, mod
                                     },
                                     fadeOutSpec = null,
                                 )
-                                .size(width = 46.dp, height = 44.dp)
-                                .clip(RubyTheme.corners.shape(8.dp))
+                                .size(48.dp)
+                                .clip(RubyTheme.corners.pill)
                                 .clickable(role = Role.Button) { onAction(KeyAction.PickEmoji(e)) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -135,14 +135,14 @@ private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, mod
                         Cursor()
                         Text(
                             text = stringResource(R.string.panel_emoji_search),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = colors.yazi2,
                             modifier = Modifier.padding(start = 2.dp),
                         )
                     } else {
                         Text(
                             text = query,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = colors.yazi,
                             maxLines = 1,
                             overflow = TextOverflow.StartEllipsis,
@@ -166,8 +166,13 @@ private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, mod
     }
 }
 
+/** Blinking text cursor; solid when animations are off. / Yanıp sönen imleç; animasyon kapalıysa sabit. */
 @Composable
-private fun Cursor() {
+internal fun Cursor() {
+    if (!RubyTheme.animationsEnabled) {
+        Box(Modifier.padding(horizontal = 2.dp).width(2.dp).height(20.dp).background(RubyTheme.colors.vurgu))
+        return
+    }
     val t = rememberInfiniteTransition(label = "cursor")
     val a by t.animateFloat(
         initialValue = 1f,

@@ -13,13 +13,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -89,14 +89,14 @@ internal fun Color.asSurface(): Color {
 // ---------------------------------------------------------------- Icon button / Simge düğmesi
 
 /**
- * Strip icon button: 48 dp touch target, 40 dp round indicator, 24 dp icon in full on-surface (yazi).
- * [selected] fills the indicator with ton; pressing shows a clear on-surface fill and a slight shrink.
- * [badge] draws a small vurgu dot (e.g. a new clip). Why full yazi: the strip read as faded ("silik");
- * the strongest text token keeps contrast on every scheme and over image backgrounds.
- * Şerit simge düğmesi: 48 dp dokunma alanı, 40 dp yuvarlak gösterge, tam yazi renginde 24 dp simge.
- * [selected] göstergeyi ton ile doldurur; basınca belirgin yazi dolgusu ve hafif küçülme. [badge] küçük bir
- * vurgu noktası çizer (ör. yeni kopya). Neden tam yazi: şerit silik görünüyordu;
- * en güçlü yazı token'ı her şemada ve resimli arka planda kontrastı korur.
+ * Material 3 standard icon button of the strip: 48 dp touch target, 24 dp icon in full on-surface (yazi), and
+ * the standard state layer (ripple, 40 dp circle) for press / focus / hover. [selected] fills the 40 dp
+ * indicator with ton (tonal toggle). [badge] draws a small vurgu dot (e.g. a new clip).
+ * Why full yazi: the strip read as faded ("silik"); the strongest text token keeps contrast everywhere.
+ * Şeridin Material 3 standart simge düğmesi: 48 dp dokunma alanı, tam yazi renginde 24 dp simge ve basma /
+ * odak / üzerine gelme için standart durum katmanı (dalga, 40 dp daire). [selected] 40 dp göstergeyi ton ile
+ * doldurur (tonlu açma/kapama). [badge] küçük bir vurgu noktası çizer (ör. yeni kopya).
+ * Neden tam yazi: şerit silik görünüyordu; en güçlü yazı token'ı her yerde kontrastı korur.
  */
 @Composable
 internal fun StripIconButton(
@@ -111,34 +111,25 @@ internal fun StripIconButton(
     badge: Boolean = false,
 ) {
     val colors = RubyTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val bg by animateColorAsState(
-        targetValue = when {
-            selected -> colors.ton.asSurface()
-            pressed -> colors.yazi.copy(alpha = 0.14f)
-            else -> colors.yazi.copy(alpha = 0f)
-        },
-        animationSpec = fadeSpec(MotionMs.FAST),
+        targetValue = if (selected) colors.ton.asSurface() else colors.ton.copy(alpha = 0f),
+        animationSpec = fadeSpec(MotionMs.SHORT),
         label = "stripButtonBg",
     )
     val tint by animateColorAsState(
-        targetValue = when {
-            selected -> colors.tonUstu
-            else -> colors.yazi
-        },
+        targetValue = if (selected) colors.tonUstu else colors.yazi,
         animationSpec = fadeSpec(MotionMs.SHORT),
         label = "stripButtonTint",
     )
-    // Indicator is a little smaller than the touch target, so neighbouring pressed states never touch.
-    // Gösterge dokunma alanından biraz küçük; yan yana basış durumları birbirine değmez.
+    // State layer is a 40 dp circle inside the 48 dp target, as in M3 icon buttons.
+    // Durum katmanı 48 dp hedefin içinde 40 dp dairedir, M3 simge düğmelerindeki gibi.
     val indicator = if (size > 40.dp) 40.dp else size
     Box(
         modifier = modifier
             .size(size)
             .clickable(
-                interactionSource = interaction,
-                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = false, radius = indicator / 2, color = tint),
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -148,7 +139,6 @@ internal fun StripIconButton(
         Box(
             Modifier
                 .size(indicator)
-                .pressScale(pressed, 0.92f)
                 .clip(RubyTheme.corners.pill)
                 .background(bg),
             contentAlignment = Alignment.Center,

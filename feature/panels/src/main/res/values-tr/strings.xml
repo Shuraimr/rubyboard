@@ -57,7 +57,7 @@
     <string name="panel_clip_minutes_long">%1$d dakika</string>
     <string name="panel_clip_hours_long">%1$d saat</string>
     <string name="panel_clip_empty_title">Henüz bir şey kopyalanmadı</string>
-    <string name="panel_clip_empty_body">Kopyaladığın metinler burada görünür. Yapıştırmak için dokun, sabitlemek ya da silmek için uzun bas. Sabitlenenler sen silene kadar kalır.</string>
+    <string name="panel_clip_empty_body">Kopyaladığın metinler burada görünür. Yapıştırmak için karta dokun; sabitlemek, düzenlemek ya da silmek için ⋯ düğmesini kullan. Sabitlenenler sen silene dek kalır.</string>
     <string name="panel_clip_off_title">Pano geçmişi kapalı</string>
     <string name="panel_clip_off_body">Kopyaladıklarını saklamak için Ayarlar › Pano\'dan aç. Sabitlenenler yine çalışır.</string>
     <string name="panel_clip_clear_all">Geçmişi temizle</string>
@@ -73,15 +73,37 @@
     <string name="panel_clip_hide">Gizle</string>
     <string name="panel_clip_hidden">Gizli kopya (şifre ya da kod)</string>
     <string name="panel_clip_now">şimdi</string>
-    <string name="panel_clip_minutes">%1$d dk</string>
-    <string name="panel_clip_hours">%1$d sa</string>
-    <string name="panel_clip_days">%1$d gün</string>
+    <string name="panel_clip_minutes">%1$d dk önce</string>
+    <string name="panel_clip_hours">%1$d sa önce</string>
+    <string name="panel_clip_days">%1$d gün önce</string>
     <string name="panel_clip_type_link">Bağlantı</string>
     <string name="panel_clip_type_email">E-posta</string>
     <string name="panel_clip_type_phone">Telefon</string>
     <string name="panel_clip_type_code">Kod</string>
     <string name="panel_clip_pinned_badge">Sabitlendi</string>
     <string name="panel_clip_swipe_hint">Silmek için kaydır</string>
+    <string name="panel_clip_type_text">Metin</string>
+    <string name="panel_clip_time_minutes_ago">%1$d dk önce</string>
+    <string name="panel_clip_time_hours_ago">%1$d sa önce</string>
+    <string name="panel_clip_time_yesterday">dün</string>
+    <string name="panel_clip_time_days_ago">%1$d gün önce</string>
+    <string name="panel_clip_search">Kopyalarda ara</string>
+    <string name="panel_clip_search_clear">Aramayı temizle</string>
+    <string name="panel_clip_filter_all">Tümü</string>
+    <string name="panel_clip_filter_pinned">Sabitlenen</string>
+    <string name="panel_clip_filter_links">Bağlantılar</string>
+    <string name="panel_clip_filter_codes">Kodlar</string>
+    <string name="panel_clip_no_match">Eşleşen kopya yok</string>
+    <string name="panel_clip_filter_empty">Bu süzgeçte kopya yok</string>
+    <string name="panel_clip_filter_reset">Tümünü göster</string>
+    <string name="panel_clip_more">Diğer işlemler</string>
+    <string name="panel_clip_edit">Düzenle</string>
+    <string name="panel_clip_edit_title">Kopyayı düzenle</string>
+    <string name="panel_clip_edit_placeholder">Kopya metni</string>
+    <string name="panel_clip_save">Kaydet</string>
+    <string name="panel_clip_clear_short">Tümünü temizle</string>
+    <string name="panel_clip_deleted">Kopya silindi</string>
+    <string name="panel_clip_undo">Geri al</string>
 
     <string name="panel_edit_select">Seç</string>
     <string name="panel_edit_select_all">Tümünü seç</string>
@@ -104,4 +126,6 @@
     <string name="panel_lang_layout_qwerty">QWERTY</string>
     <string name="panel_lang_settings">Dil ayarları</string>
     <string name="panel_lang_other_ime">Diğer klavyeler</string>
+    <string name="panel_clip_search_close">Panoya dön</string>
+    <string name="panel_clip_editing">Kopya düzenleniyor</string>
 </resources>

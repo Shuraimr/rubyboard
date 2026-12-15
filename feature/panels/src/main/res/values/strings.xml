@@ -63,7 +63,7 @@
     <string name="panel_clip_minutes_long">%1$d min</string>
     <string name="panel_clip_hours_long">%1$d h</string>
     <string name="panel_clip_empty_title">Nothing copied yet</string>
-    <string name="panel_clip_empty_body">Text you copy shows up here. Tap to paste, long-press to pin or delete. Pinned items stay until you remove them.</string>
+    <string name="panel_clip_empty_body">Text you copy shows up here. Tap a card to paste it, use ⋯ to pin, edit or delete. Pinned items stay until you remove them.</string>
     <string name="panel_clip_off_title">Clipboard history is off</string>
     <string name="panel_clip_off_body">Turn it on in Settings › Clipboard to keep what you copy. Pinned items still work.</string>
     <string name="panel_clip_clear_all">Clear history</string>
@@ -79,15 +79,37 @@
     <string name="panel_clip_hide">Hide</string>
     <string name="panel_clip_hidden">Hidden clip (password or code)</string>
     <string name="panel_clip_now">now</string>
-    <string name="panel_clip_minutes">%1$d min</string>
-    <string name="panel_clip_hours">%1$d h</string>
-    <string name="panel_clip_days">%1$d d</string>
+    <string name="panel_clip_minutes">%1$d min ago</string>
+    <string name="panel_clip_hours">%1$d h ago</string>
+    <string name="panel_clip_days">%1$d d ago</string>
     <string name="panel_clip_type_link">Link</string>
     <string name="panel_clip_type_email">E-mail</string>
     <string name="panel_clip_type_phone">Phone</string>
     <string name="panel_clip_type_code">Code</string>
     <string name="panel_clip_pinned_badge">Pinned</string>
     <string name="panel_clip_swipe_hint">Swipe to delete</string>
+    <string name="panel_clip_type_text">Text</string>
+    <string name="panel_clip_time_minutes_ago">%1$d min ago</string>
+    <string name="panel_clip_time_hours_ago">%1$d h ago</string>
+    <string name="panel_clip_time_yesterday">yesterday</string>
+    <string name="panel_clip_time_days_ago">%1$d d ago</string>
+    <string name="panel_clip_search">Search clips</string>
+    <string name="panel_clip_search_clear">Clear search</string>
+    <string name="panel_clip_filter_all">All</string>
+    <string name="panel_clip_filter_pinned">Pinned</string>
+    <string name="panel_clip_filter_links">Links</string>
+    <string name="panel_clip_filter_codes">Codes</string>
+    <string name="panel_clip_no_match">No matching clips</string>
+    <string name="panel_clip_filter_empty">No clips in this filter</string>
+    <string name="panel_clip_filter_reset">Show all</string>
+    <string name="panel_clip_more">More actions</string>
+    <string name="panel_clip_edit">Edit</string>
+    <string name="panel_clip_edit_title">Edit clip</string>
+    <string name="panel_clip_edit_placeholder">Clip text</string>
+    <string name="panel_clip_save">Save</string>
+    <string name="panel_clip_clear_short">Clear all</string>
+    <string name="panel_clip_deleted">Clip deleted</string>
+    <string name="panel_clip_undo">Undo</string>
 
     <!-- Text editing / Metin düzenleme -->
     <string name="panel_edit_select">Select</string>
@@ -112,4 +134,6 @@
     <string name="panel_lang_layout_qwerty">QWERTY</string>
     <string name="panel_lang_settings">Language settings</string>
     <string name="panel_lang_other_ime">Other keyboards</string>
+    <string name="panel_clip_search_close">Back to clipboard</string>
+    <string name="panel_clip_editing">Editing clip</string>
 </resources>

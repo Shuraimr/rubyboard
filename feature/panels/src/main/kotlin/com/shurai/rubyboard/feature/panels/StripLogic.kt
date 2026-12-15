@@ -8,6 +8,7 @@ import com.shurai.rubyboard.core.model.KeyboardBackground
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.Panel
 import com.shurai.rubyboard.core.model.StripContent
+import com.shurai.rubyboard.core.model.Suggestion
 
 /**
  * Animation key of the strip: the kind of content, not its data. Why: a new suggestion list must update in
@@ -111,3 +112,32 @@ internal fun isMasked(item: ClipItem, revealed: Boolean): Boolean = item.sensiti
 
 /** Fixed-length mask: the real length is not leaked. / Sabit uzunlukta maske: gerçek uzunluk sızmaz. */
 internal const val CLIP_MASK = "••••••••"
+
+/** Container of a suggestion cell. / Öneri hücresinin kabı. */
+internal enum class SuggestionContainer { NONE, PRIMARY, AUTOCORRECT }
+
+/**
+ * M3 suggestion cells: the autocorrect word sits in an accent-tonal pill (it will replace what was typed),
+ * the best suggestion in the middle in a neutral tonal pill, the others are plain text.
+ * M3 öneri hücreleri: otomatik düzeltme kelimesi vurgu tonlu hapta (yazılanın yerine geçecek), ortadaki en iyi
+ * öneri nötr tonlu hapta, diğerleri düz metin.
+ */
+internal fun suggestionContainer(s: Suggestion?, primary: Boolean): SuggestionContainer = when {
+    s == null -> SuggestionContainer.NONE
+    s.isAutoCorrect -> SuggestionContainer.AUTOCORRECT
+    primary -> SuggestionContainer.PRIMARY
+    else -> SuggestionContainer.NONE
+}
+
+/**
+ * Clipboard search X: clears the query first (StartClipSearch resets it), closes only when already empty.
+ * Pano araması X'i: önce sorguyu siler (StartClipSearch sıfırlar), yalnız zaten boşsa kapatır.
+ */
+internal fun clipSearchClearAction(query: String): KeyAction =
+    if (query.isNotEmpty()) KeyAction.StartClipSearch else KeyAction.StopClipInput
+
+/**
+ * One-line view of an edited clip: line breaks shown as ⏎ so the user sees them while typing at the end.
+ * Düzenlenen kopyanın tek satırlık görünümü: satır sonları ⏎ olarak görünür; kullanıcı sonda yazarken görür.
+ */
+internal fun editLine(text: String): String = text.replace("\r\n", "\n").replace('\n', '⏎')

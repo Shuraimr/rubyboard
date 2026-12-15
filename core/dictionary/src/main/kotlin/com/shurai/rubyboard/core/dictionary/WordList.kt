@@ -208,6 +208,7 @@ internal class WordList private constructor(
                     val count = if (sp > 0) s.substring(sp + 1).toIntOrNull() ?: 1 else 1
                     val w = TextRules.normalizeWord(raw, language) ?: continue
                     if (w != TextRules.lower(raw, language)) continue
+                    if (!Vocabulary.keep(w, language)) continue
                     merged[w] = (merged[w] ?: 0) + count.coerceAtLeast(1)
                 }
             }

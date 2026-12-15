@@ -104,4 +104,23 @@ class StripLogicTest {
         assertFalse(isMasked(secret, revealed = true))
         assertFalse(CLIP_MASK.contains("h"))
     }
+
+    @Test fun suggestionContainers() {
+        assertEquals(SuggestionContainer.NONE, suggestionContainer(null, primary = true))
+        assertEquals(SuggestionContainer.PRIMARY, suggestionContainer(Suggestion("merhaba"), primary = true))
+        assertEquals(SuggestionContainer.NONE, suggestionContainer(Suggestion("merhaba"), primary = false))
+        // Autocorrect wins wherever it sits. / Otomatik düzeltme nerede olursa olsun öne geçer.
+        assertEquals(SuggestionContainer.AUTOCORRECT, suggestionContainer(Suggestion("merhaba", isAutoCorrect = true), primary = false))
+        assertEquals(SuggestionContainer.AUTOCORRECT, suggestionContainer(Suggestion("merhaba", isAutoCorrect = true), primary = true))
+        assertEquals(SuggestionContainer.PRIMARY, suggestionContainer(Suggestion("mrh", isVerbatim = true), primary = true))
+    }
+
+    @Test fun clipSearchXClearsFirstThenGoesBack() {
+        assertEquals(KeyAction.StartClipSearch, clipSearchClearAction("rap"))
+        assertEquals(KeyAction.StopClipInput, clipSearchClearAction(""))
+    }
+
+    @Test fun editLineShowsLineBreaks() {
+        assertEquals("a⏎b⏎c", editLine("a\nb\r\nc"))
+    }
 }

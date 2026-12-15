@@ -17,6 +17,7 @@ import com.shurai.rubyboard.core.model.Direction
 import com.shurai.rubyboard.core.model.EmojiRecentsRepository
 import com.shurai.rubyboard.core.model.EnterKind
 import com.shurai.rubyboard.core.model.FieldType
+import com.shurai.rubyboard.core.model.ClipInput
 import com.shurai.rubyboard.core.model.KeyAction
 import com.shurai.rubyboard.core.model.KeyPage
 import com.shurai.rubyboard.core.model.KeyboardSettings
@@ -117,6 +118,7 @@ internal class ImeController(
                 enterKind = info.enterKind(),
                 panel = null,
                 emojiSearchQuery = null,
+                clipInput = null,
                 selectionMode = false,
                 hasSelection = info.initialSelStart != info.initialSelEnd,
                 canSwitchIme = host.canSwitchIme(),
@@ -189,6 +191,14 @@ internal class ImeController(
                 _state.update { it.copy(emojiSearchQuery = "", page = KeyPage.LETTERS) }
             }
             KeyAction.StopEmojiSearch -> _state.update { it.copy(emojiSearchQuery = null) }
+            // Clipboard search/edit is typed over the letters, like emoji search. / Pano arama/düzenleme harflerin üstünde yazılır.
+            KeyAction.StartClipSearch -> startClipInput(ClipInput.Search(""))
+            is KeyAction.StartClipEdit -> startClipInput(ClipInput.Edit(action.id, action.text))
+            KeyAction.StopClipInput -> {
+                _state.update { it.copy(clipInput = null, panel = Panel.CLIPBOARD) }
+                refreshStrip()
+            }
+            is KeyAction.EditClip -> scope.launch { clipboard.edit(action.id, action.text) }
             is KeyAction.PickEmoji -> pickEmoji(action.emoji)
             is KeyAction.MoveCursor -> moveCursor(action.delta)
             is KeyAction.Arrow -> arrow(action.direction)
@@ -221,6 +231,7 @@ internal class ImeController(
     // ---- Typing / Yazma -------------------------------------------------------------------------------
 
     private fun typeText(text: String) {
+        if (clipType { it.type(text) }) return
         val search = _state.value.emojiSearchQuery
         if (search != null) {
             _state.update { it.copy(emojiSearchQuery = search + text) }
@@ -266,6 +277,7 @@ internal class ImeController(
     }
 
     private fun space() {
+        if (clipType { it.type(" ") }) return
         if (_state.value.emojiSearchQuery != null) {
             _state.update { it.copy(emojiSearchQuery = it.emojiSearchQuery + " ") }
             return
@@ -323,6 +335,7 @@ internal class ImeController(
     }
 
     private fun backspace() {
+        if (clipType { it.backspace() }) return
         val search = _state.value.emojiSearchQuery
         if (search != null) {
             _state.update { it.copy(emojiSearchQuery = search.dropLast(1)) }
@@ -416,6 +429,8 @@ internal class ImeController(
     }
 
     private fun enter() {
+        // New line only while editing a clip; search ignores enter. / Yalnız düzenlemede yeni satır; arama enter'ı yok sayar.
+        if (clipType { if (it is ClipInput.Edit) it.type("\n") else it }) return
         val search = _state.value.emojiSearchQuery
         if (search != null) {
             _state.update { it.copy(emojiSearchQuery = null) }
@@ -508,6 +523,7 @@ internal class ImeController(
     }
 
     private fun pasteClip(text: String) {
+        if (_state.value.clipInput != null) _state.update { it.copy(clipInput = null) }
         commitComposing(learn = true)
         commit(text)
         host.dismissClipboardOffer()
@@ -569,15 +585,31 @@ internal class ImeController(
 
     // ---- Panels & language / Paneller ve dil -------------------------------------------------------------
 
+    private fun startClipInput(input: ClipInput) {
+        commitComposing(learn = true)
+        _state.update { it.copy(clipInput = input, panel = null, emojiSearchQuery = null, page = KeyPage.LETTERS) }
+        refreshStrip()
+    }
+
+    /**
+     * Routes a key into the clipboard search/edit text instead of the app's field. Returns true when it did.
+     * Tuşu uygulamanın alanı yerine pano arama/düzenleme metnine yönlendirir; yönlendirdiyse true döner.
+     */
+    private inline fun clipType(change: (ClipInput) -> ClipInput): Boolean {
+        val input = _state.value.clipInput ?: return false
+        _state.update { it.copy(clipInput = change(input)) }
+        return true
+    }
+
     private fun openPanel(panel: Panel) {
         commitComposing(learn = true)
-        _state.update { it.copy(panel = panel, emojiSearchQuery = null) }
+        _state.update { it.copy(panel = panel, emojiSearchQuery = null, clipInput = null) }
         if (panel == Panel.CLIPBOARD) scope.launch { clipboard.prune(settings) }
         refreshStrip()
     }
 
     private fun closePanel() {
-        _state.update { it.copy(panel = null, emojiSearchQuery = null) }
+        _state.update { it.copy(panel = null, emojiSearchQuery = null, clipInput = null) }
         refreshStrip()
     }
 
@@ -623,7 +655,7 @@ internal class ImeController(
         nextCharJob?.cancel()
         val st = _state.value
         val enabled = settings.adaptiveHitbox && st.page == KeyPage.LETTERS && st.panel == null &&
-            st.emojiSearchQuery == null && canCompose()
+            st.emojiSearchQuery == null && st.clipInput == null && canCompose()
         if (!enabled) {
             if (st.nextCharWeights.isNotEmpty()) _state.update { it.copy(nextCharWeights = emptyMap()) }
             return

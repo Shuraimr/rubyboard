@@ -88,6 +88,36 @@ class FileClipboardRepository(
         if (i >= 0) list[i] = Entry(list[i].item.copy(pinned = pinned), list[i].sensitive && !pinned)
     }
 
+    /**
+     * Replaces an existing clip's text in place while keeping its id and pin state. If another clip
+     * already holds the same text, they are merged so history stays deduplicated.
+     * Var olan bir kopyanın metnini kimlik ve sabitleme durumunu koruyarak yerinde günceller. Aynı metin
+     * başka bir kopyada zaten varsa geçmişte yinelenme olmasın diye birleştirir.
+     */
+    override suspend fun edit(id: Long, text: String) {
+        if (text.isBlank()) return
+        val capped = capText(text)
+        mutate(clock()) { list ->
+            val i = list.indexOfFirst { it.item.id == id }
+            if (i < 0) return@mutate
+            val old = list[i]
+            if (old.item.text == capped) return@mutate
+            val dupIndex = list.indexOfFirst { it.item.id != id && it.item.text == capped }
+            if (dupIndex >= 0) {
+                val dup = list[dupIndex]
+                val pinned = old.item.pinned || dup.item.pinned
+                val masked = old.item.sensitive || dup.item.sensitive
+                list[i] = Entry(
+                    item = old.item.copy(text = capped, pinned = pinned, sensitive = masked),
+                    sensitive = old.sensitive && dup.sensitive && !pinned,
+                )
+                list.removeAt(dupIndex)
+            } else {
+                list[i] = Entry(old.item.copy(text = capped), old.sensitive)
+            }
+        }
+    }
+
     override suspend fun delete(id: Long) = mutate(clock()) { list -> list.removeAll { it.item.id == id } }
 
     override suspend fun clear(keepPinned: Boolean) = mutate(clock()) { list ->

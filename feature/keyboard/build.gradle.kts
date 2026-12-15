@@ -7,6 +7,9 @@ plugins {
 
 android {
     namespace = "com.shurai.rubyboard.feature.keyboard"
+    // The local JDK's C2 compiler crashes (SIGSEGV in loop opts) on these tests now and then; C1 only keeps them stable.
+    // Yerel JDK'nın C2 derleyicisi bu testlerde ara sıra çöküyor (döngü iyileştirmede SIGSEGV); yalnız C1 kararlı tutar.
+    testOptions.unitTests.all { it.jvmArgs("-XX:TieredStopAtLevel=1") }
 }
 
 dependencies {

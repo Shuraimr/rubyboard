@@ -12,12 +12,10 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -25,7 +23,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -35,11 +32,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,9 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -95,15 +89,14 @@ fun KeyboardStrip(
             contentKey = { stripKey(it) },
             transitionSpec = {
                 if (animate) {
-                    // New content rises 1/8 of the strip (6 dp) while the old one leaves upwards.
-                    // Yeni içerik şeridin 1/8'i (6 dp) yükselir, eskisi yukarı çıkar.
+                    // M3 fade-through: the old content fades out quickly, then the new one fades in while growing
+                    // from 92 %. Why not a slide: toolbar and suggestions are unrelated, so nothing should travel.
+                    // M3 solarak geçiş: eski içerik hızla solar, yenisi %92'den büyüyerek belirir. Neden kaydırma
+                    // değil: araç çubuğu ve öneriler ilgisizdir; hiçbir şey yol almamalı.
                     (
-                        fadeIn(tween(MotionMs.SHORT, delayMillis = 40, easing = FastOutSlowInEasing)) +
-                            slideInVertically(tween(MotionMs.SHORT, easing = FastOutSlowInEasing)) { it / 8 }
-                        ) togetherWith (
-                        fadeOut(tween(MotionMs.FAST)) +
-                            slideOutVertically(tween(MotionMs.SHORT, easing = FastOutSlowInEasing)) { -it / 8 }
-                        ) using SizeTransform(clip = false)
+                        fadeIn(tween(210, delayMillis = MotionMs.FAST, easing = FastOutSlowInEasing)) +
+                            scaleIn(tween(210, delayMillis = MotionMs.FAST, easing = FastOutSlowInEasing), initialScale = 0.92f)
+                        ) togetherWith fadeOut(tween(MotionMs.FAST)) using SizeTransform(clip = false)
                 } else {
                     EnterTransition.None togetherWith ExitTransition.None
                 }
@@ -173,16 +166,18 @@ private fun MicButton(onAction: (KeyAction) -> Unit) {
 @Composable
 private fun IncognitoBadge(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier) {
     val colors = RubyTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = modifier
-            .padding(horizontal = 2.dp)
-            .height(30.dp)
-            .pressScale(pressed, 0.95f)
+            .padding(horizontal = 4.dp)
+            .height(32.dp)
             .clip(RubyTheme.corners.pill)
             .background(colors.ton.asSurface())
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = colors.tonUstu),
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics { this.contentDescription = contentDescription }
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -333,9 +328,14 @@ private fun RowScope.SuggestionsRow(
                 },
             )
         } else {
-            Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            // No dividers: in M3 the tonal pill of the best word already separates the cells.
+            // Ayraç yok: M3'te en iyi kelimenin tonlu hapı hücreleri zaten ayırır.
+            Row(
+                Modifier.fillMaxWidth().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 centreFirst(items).forEachIndexed { i, s ->
-                    if (i > 0) CellDivider()
                     SuggestionCell(
                         suggestion = s,
                         primary = i == 1,
@@ -350,12 +350,6 @@ private fun RowScope.SuggestionsRow(
     MicButton(onAction)
 }
 
-@Composable
-private fun CellDivider() {
-    // Light outline-variant rule: separates the words without boxing them. / Hafif ayraç: kelimeleri kutulamadan ayırır.
-    Box(Modifier.width(1.dp).height(24.dp).background(RubyTheme.colors.kenar))
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SuggestionCell(
@@ -368,26 +362,31 @@ private fun SuggestionCell(
     val colors = RubyTheme.colors
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressFill by animateColorAsState(
-        targetValue = colors.yazi.copy(alpha = if (pressed) 0.14f else 0f),
-        animationSpec = fadeSpec(MotionMs.FAST),
-        label = "cellPress",
+    val container = suggestionContainer(suggestion, primary)
+    val fill by animateColorAsState(
+        targetValue = when (container) {
+            SuggestionContainer.AUTOCORRECT -> colors.ton.asSurface()
+            SuggestionContainer.PRIMARY -> colors.yuzey3.asSurface()
+            SuggestionContainer.NONE -> colors.yuzey3.copy(alpha = 0f)
+        },
+        animationSpec = fadeSpec(),
+        label = "cellFill",
     )
     val animate = RubyTheme.animationsEnabled
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .padding(horizontal = 2.dp, vertical = 4.dp)
-            .clip(RubyTheme.corners.shape(12.dp))
-            .background(pressFill)
+            .padding(vertical = 6.dp)
+            .clip(RubyTheme.corners.pill)
+            .background(fill)
             .then(
                 if (suggestion == null) {
                     Modifier
                 } else {
                     Modifier.combinedClickable(
                         interactionSource = interaction,
-                        indication = null,
+                        // Standard M3 state layer, bounded by the pill. / Standart M3 durum katmanı, hapla sınırlı.
+                        indication = ripple(color = if (container == SuggestionContainer.AUTOCORRECT) colors.tonUstu else colors.yazi),
                         role = Role.Button,
                         onClick = { onPick(suggestion) },
                         // Only learned words can be forgotten; the verbatim cell is what the user typed.
@@ -426,23 +425,20 @@ private fun SuggestionCell(
 }
 
 /**
- * The word; an autocorrect word sits in a tonal pill that grows in when the word becomes the correction.
- * The pill's padding is always there, so the text never shifts when it appears.
- * Kelime; otomatik düzeltme kelimesi, düzeltme olduğunda büyüyerek beliren tonlu bir hapın içindedir.
- * Hapın iç boşluğu hep vardır; belirdiğinde yazı kaymaz.
+ * The word in the M3 type scale (bodyLarge): best and autocorrect words SemiBold, the autocorrect one in the
+ * on-accent-container colour of its pill. The verbatim word is shown in quotes.
+ * M3 yazı ölçeğinde kelime (bodyLarge): en iyi ve düzeltme kelimeleri SemiBold, düzeltme kelimesi hapının
+ * vurgu-kabı-üstü renginde. Harfi harfine kelime tırnak içinde.
  */
 @Composable
 private fun SuggestionLabel(s: Suggestion, primary: Boolean) {
     val colors = RubyTheme.colors
     val auto = s.isAutoCorrect
-    val pill by animateFloatAsState(if (auto) 1f else 0f, moveSpec(), label = "autoPill")
     val textColor by animateColorAsState(if (auto) colors.tonUstu else colors.yazi, fadeSpec(), label = "autoText")
-    val pillColor = colors.ton.asSurface()
-    val shape = RubyTheme.corners.pill
     val label = if (s.isVerbatim) stringResource(R.string.panel_suggestion_verbatim, s.text) else s.text
     Text(
         text = label,
-        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+        style = MaterialTheme.typography.bodyLarge,
         fontWeight = if (primary || auto) FontWeight.SemiBold else FontWeight.Normal,
         color = textColor,
         maxLines = 1,
@@ -450,15 +446,7 @@ private fun SuggestionLabel(s: Suggestion, primary: Boolean) {
         // Long words keep their start and end ("merhaba…ımız"), which is what the eye checks.
         // Uzun kelimeler başını ve sonunu korur; göz onlara bakar.
         overflow = TextOverflow.MiddleEllipsis,
-        modifier = Modifier
-            .drawBehind {
-                if (pill > 0.001f) {
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    val s2 = 0.85f + 0.15f * pill
-                    scale(s2) { drawOutline(outline, pillColor.copy(alpha = pillColor.alpha * pill.coerceIn(0f, 1f))) }
-                }
-            }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = 12.dp),
     )
 }
 
@@ -467,9 +455,9 @@ private fun SuggestionLabel(s: Suggestion, primary: Boolean) {
 private fun ForgetConfirm(word: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val colors = RubyTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp).entrance(dy = 0.dp, dx = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).entrance(dy = 0.dp, dx = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(R.string.panel_suggestion_forget_question, word),
@@ -500,8 +488,6 @@ private fun RowScope.ClipboardOfferRow(
     val isCode = info.type == ClipType.CODE
     val pasteText = if (isCode && info.value != null) info.value else text
     val preview = remember(pasteText) { clipPreview(pasteText, maxLines = 1, maxChars = 60) }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val pasteLabel = stringResource(R.string.panel_offer_paste, preview)
 
     ExpandToolsButton(onOpenTools)
@@ -516,23 +502,26 @@ private fun RowScope.ClipboardOfferRow(
     ) {
         Row(
             modifier = Modifier
-                .padding(start = 4.dp)
+                .padding(start = 8.dp)
                 .weight(1f, fill = false)
                 .widthIn(max = 280.dp)
                 .height(36.dp)
-                .pressScale(pressed, 0.97f)
                 .clip(RubyTheme.corners.pill)
                 .background(colors.yuzey3.asSurface())
-                .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = colors.yazi),
+                    role = Role.Button,
+                ) {
                     onAction(KeyAction.PasteClip(pasteText))
                 }
                 .semantics { contentDescription = pasteLabel }
-                .padding(start = 10.dp, end = 14.dp),
+                .padding(start = 12.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = clipTypeIcon(info.type) ?: PanelIcons.ShortText,
+                imageVector = clipTypeIcon(info.type),
                 contentDescription = null,
                 tint = colors.vurgu,
                 modifier = Modifier.size(18.dp),
@@ -542,7 +531,7 @@ private fun RowScope.ClipboardOfferRow(
                 // Önemli olan rakamlar: gruplu, kalın, tonlu vurgu üstünde.
                 Text(
                     text = otpDisplay(pasteText),
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, letterSpacing = 1.5.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.5.sp),
                     fontWeight = FontWeight.Bold,
                     color = colors.tonUstu,
                     maxLines = 1,
@@ -554,8 +543,7 @@ private fun RowScope.ClipboardOfferRow(
             } else {
                 Text(
                     text = preview,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelLarge,
                     color = colors.yazi,
                     maxLines = 1,
                     overflow = if (info.type == ClipType.LINK) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,
@@ -607,7 +595,7 @@ private fun PanelHeaderRow(panel: Panel, onAction: (KeyAction) -> Unit) {
                 StripIconButton(PanelIcons.ArrowBack, stringResource(R.string.panel_back), { onAction(KeyAction.ClosePanel) })
                 Text(
                     text = stringResource(panelTitle(panel)),
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = RubyTheme.colors.yazi,
                     maxLines = 1,
@@ -674,22 +662,23 @@ internal fun PillButton(
     height: Int = 36,
 ) {
     val colors = RubyTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     Box(
         modifier = modifier
             .height(height.dp)
-            .pressScale(pressed, 0.95f)
             .clip(RubyTheme.corners.pill)
             .background(if (filled) colors.vurgu else colors.yuzey3.asSurface())
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = if (filled) colors.vurguUstu else colors.yazi),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
             color = if (filled) colors.vurguUstu else colors.yazi,
             maxLines = 1,
         )
@@ -700,27 +689,28 @@ internal fun PillButton(
 @Composable
 private fun EmojiSearchField(onAction: (KeyAction) -> Unit) {
     val colors = RubyTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
             .height(40.dp)
-            .pressScale(pressed, 0.98f)
             .clip(RubyTheme.corners.pill)
             .background(colors.yuzey3.asSurface())
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = colors.yazi),
+                role = Role.Button,
+            ) {
                 onAction(KeyAction.StartEmojiSearch)
             }
-            .padding(start = 14.dp),
+            .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(PanelIcons.Search, contentDescription = null, tint = colors.yazi2, modifier = Modifier.size(20.dp))
+        Icon(PanelIcons.Search, contentDescription = null, tint = colors.yazi2, modifier = Modifier.size(24.dp))
         Text(
             text = stringResource(R.string.panel_emoji_search),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            style = MaterialTheme.typography.bodyLarge,
             color = colors.yazi2,
         )
     }

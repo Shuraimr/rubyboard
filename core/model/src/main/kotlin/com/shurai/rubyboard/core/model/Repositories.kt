@@ -19,6 +19,13 @@ interface ClipboardRepository {
     /** Adds (or moves to top if identical text exists). Sensitive text is kept only briefly. / Ekler; aynı metin varsa en üste taşır. Hassas metin kısa süre tutulur. */
     suspend fun add(text: String, sensitive: Boolean = false)
     suspend fun setPinned(id: Long, pinned: Boolean)
+    /**
+     * Replaces a clip's text in place (same id; merges with a clip that already has that text). Default no-op so
+     * existing fakes keep compiling.
+     * Kopyanın metnini yerinde değiştirir (aynı kimlik; o metne sahip kopyayla birleşir). Varsayılan boş; mevcut
+     * sahteler derlenmeye devam eder.
+     */
+    suspend fun edit(id: Long, text: String) {}
     suspend fun delete(id: Long)
     suspend fun clear(keepPinned: Boolean = true)
     /** Drops expired / overflow items according to [settings]. / Süresi dolan ve fazla öğeleri atar. */

@@ -63,7 +63,11 @@ internal class EditCosts(private val proximity: KeyProximity) {
     /** Typed [t] where the word has [d]. / Kelimede [d] varken [t] yazılmış. */
     fun sub(t: Char, d: Char): Float = when {
         t == d -> 0f
-        TextRules.fold(t) == TextRules.fold(d) -> FOLD
+        // Typing the plain letter for an accented one is the expected shortcut on an English layout and nearly free;
+        // typing an accented letter (long-press, deliberate) where the word has the plain one is a real difference.
+        // Şapkalı harf yerine düz harf yazmak İngilizce düzende beklenen kısayoldur, neredeyse bedava; kelimede düz harf
+        // varken şapkalı (uzun basma, bilinçli) yazmak gerçek bir farktır.
+        TextRules.fold(t) == TextRules.fold(d) -> if (TextRules.fold(t) == t) FOLD else REVERSE_FOLD
         proximity.isNear(t, d) -> NEAR
         else -> 1f
     }
@@ -122,6 +126,7 @@ internal class EditCosts(private val proximity: KeyProximity) {
 
     companion object {
         const val FOLD = 0.1f
+        const val REVERSE_FOLD = 0.5f
         const val NEAR = 0.6f
         const val TRANSPOSE = 0.6f
         const val INS = 0.85f

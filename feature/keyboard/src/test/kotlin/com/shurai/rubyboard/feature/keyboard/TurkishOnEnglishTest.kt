@@ -75,12 +75,15 @@ class TurkishOnEnglishTest {
     }
 
     @Test
-    fun plainEnglishWithoutTurkishIsUnchanged() {
+    fun plainEnglishAlwaysOffersTurkishFirst() {
+        // The user types Turkish on English letters, so Turkish comes first even when Turkish is not enabled.
+        // Kullanıcı İngilizce harflerle Türkçe yazar; Türkçe etkin olmasa da Türkçe harf önce gelir.
         val keys = letters(LayoutParams(language = Language.EN)).flatten().associateBy { it.glideChar }
-        assertEquals("9", keys.getValue('o').hint)
-        assertEquals("9", keys.getValue('o').popup!!.default())
-        assertEquals("'", keys.getValue('c').hint)
-        assertEquals(listOf("'", "ç"), keys.getValue('c').popup!!.rows.last().take(2))
+        assertEquals("ö", keys.getValue('o').hint)
+        assertEquals("ö", keys.getValue('o').popup!!.default())
+        assertEquals("ı", keys.getValue('i').popup!!.default())
+        assertEquals("ğ", keys.getValue('g').popup!!.default())
+        assertEquals("ş", keys.getValue('s').popup!!.default())
         // Turkish Q is unaffected by the flag. / Türkçe Q bu bayraktan etkilenmez.
         val trq = letters(LayoutParams(turkishEnabled = true)).flatten()
         assertEquals(32, trq.count { it.glideChar != null })

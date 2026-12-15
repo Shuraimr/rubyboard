@@ -152,6 +152,33 @@ class ClipboardRepositoryTest {
         assertTrue(r.items.first().single().sensitive)
     }
 
+    @Test fun editReplacesTextKeepsIdAndPersists() = runBlocking {
+        val r = repo()
+        r.add("helo")
+        val id = r.items.first().single().id
+        r.edit(id, "hello")
+        assertEquals(listOf("hello"), r.texts())
+        assertEquals(id, r.items.first().single().id)
+        assertEquals(listOf("hello"), repo().texts())
+    }
+
+    @Test fun editIntoExistingTextMergesKeepingPin() = runBlocking {
+        val r = repo()
+        r.add("a"); now += 10
+        r.add("b")
+        val items = r.items.first()
+        val idA = items.first { it.text == "a" }.id
+        r.setPinned(idA, true)
+        val idB = items.first { it.text == "b" }.id
+        r.edit(idB, "a")
+        val after = r.items.first().single()
+        assertEquals(idB, after.id)
+        assertTrue(after.pinned)
+        // Blank edit is ignored. / Boş düzenleme yok sayılır.
+        r.edit(idB, "  ")
+        assertEquals(listOf("a"), r.texts())
+    }
+
     @Test fun corruptFileStartsEmptyAndIsKeptAside() = runBlocking {
         file.writeText("{not json")
         val r = repo()

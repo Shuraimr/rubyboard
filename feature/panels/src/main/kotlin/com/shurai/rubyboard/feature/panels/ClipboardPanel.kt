@@ -1,11 +1,14 @@
-// Clipboard panel (Figma K23): pinned cards on top, then history newest first, two columns.
-// Tap pastes, long-press opens a small card menu, a sideways swipe deletes. Links, e-mails, phone numbers
-// and one-time codes get a type label; a code inside an SMS can be pasted on its own.
-// Pano paneli (Figma K23): üstte sabitlenen kartlar, sonra en yeni önce geçmiş, iki sütun.
-// Dokunmak yapıştırır, uzun basmak küçük kart menüsünü açar, yana kaydırmak siler. Bağlantı, e-posta,
-// telefon ve tek kullanımlık kodlar tür etiketi alır; SMS içindeki kod tek başına yapıştırılabilir.
+// Clipboard panel (Figma K23): a search pill and quick filters on top, pinned cards, then history newest
+// first, two columns. Tap pastes; long-press or ⋯ opens the card menu (paste, pin, edit, delete); a sideways
+// swipe deletes. Deleting is undoable for 5 s. Each card shows its type (link, e-mail, phone, code, text),
+// age and a 3-line preview; sensitive clips are masked.
+// Pano paneli (Figma K23): üstte arama hapı ve hızlı süzgeçler, sabitlenen kartlar, sonra en yeni önce geçmiş,
+// iki sütun. Dokunmak yapıştırır; uzun basma ya da ⋯ kart menüsünü açar (yapıştır, sabitle, düzenle, sil);
+// yana kaydırmak siler. Silme 5 sn geri alınabilir. Her kart türünü (bağlantı, e-posta, telefon, kod, metin),
+// yaşını ve 3 satır önizlemeyi gösterir; hassas kopyalar maskelidir.
 package com.shurai.rubyboard.feature.panels
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -15,15 +18,20 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,10 +51,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,6 +83,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -93,7 +105,10 @@ import kotlin.math.sign
 private const val COLUMNS = 2
 
 /** Uniform card height so the two-column grid stays tidy. / İki sütunlu ızgara düzgün kalsın diye sabit kart yüksekliği. */
-private val CardHeight = 104.dp
+private val CardHeight = 116.dp
+
+/** How long a deleted clip can be brought back. / Silinen kopyanın geri alınabildiği süre. */
+private const val UNDO_MS = 5_000L
 
 /** Long-press menu target: the item and its card bounds in panel coordinates. / Uzun basma menüsü hedefi. */
 private data class MenuTarget(val item: ClipItem, val bounds: Rect)
@@ -114,16 +129,49 @@ fun ClipboardPanel(
             value = System.currentTimeMillis()
         }
     }
-    val pinned = remember(items) { items.filter { it.pinned }.sortedByDescending { it.timeMs } }
-    val recent = remember(items, settings.clipboardHistory) {
-        if (settings.clipboardHistory) items.filter { !it.pinned }.sortedByDescending { it.timeMs } else emptyList()
+    var filter by remember { mutableStateOf(ClipFilter.ALL) }
+
+    // Undoable delete: the card disappears at once, but DeleteClip is sent only after 5 s, when another clip is
+    // deleted, or when the panel closes. Why in the panel: undo then needs no extra action or storage support.
+    // Geri alınabilir silme: kart hemen kaybolur, DeleteClip ise 5 sn sonra, başka bir kopya silinince ya da panel
+    // kapanınca gönderilir. Neden panelde: geri alma ek eylem ya da depo desteği gerektirmez.
+    var pending by remember { mutableStateOf<ClipItem?>(null) }
+    val pendingNow by rememberUpdatedState(pending)
+    val requestDelete: (ClipItem) -> Unit = { item ->
+        pending?.let { if (it.id != item.id) act(KeyAction.DeleteClip(it.id)) }
+        pending = item
     }
+    LaunchedEffect(pending) {
+        val p = pending ?: return@LaunchedEffect
+        delay(UNDO_MS)
+        if (pending == p) {
+            act(KeyAction.DeleteClip(p.id))
+            pending = null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { pendingNow?.let { act(KeyAction.DeleteClip(it.id)) } }
+    }
+
+    val visible = remember(items, pending) { items.filter { it.id != pending?.id } }
+    val pinned = remember(visible, filter) {
+        filterClips(visible.filter { it.pinned }, filter).sortedByDescending { it.timeMs }
+    }
+    val recent = remember(visible, filter, settings.clipboardHistory) {
+        if (settings.clipboardHistory) {
+            filterClips(visible.filter { !it.pinned }, filter).sortedByDescending { it.timeMs }
+        } else {
+            emptyList()
+        }
+    }
+    val anyVisible = visible.any { it.pinned } || (settings.clipboardHistory && visible.isNotEmpty())
+
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
     // Close the menu if its item disappeared or changed (deleted elsewhere, expired).
     // Öğesi kaybolduysa ya da değiştiyse menüyü kapat (başka yerden silindi, süresi doldu).
-    LaunchedEffect(items) {
+    LaunchedEffect(visible) {
         val m = menu ?: return@LaunchedEffect
-        val current = items.firstOrNull { it.id == m.item.id }
+        val current = visible.firstOrNull { it.id == m.item.id }
         menu = if (current == null) null else m.copy(item = current)
     }
     var panelCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -145,10 +193,10 @@ fun ClipboardPanel(
                 .fillMaxWidth()
                 .onGloballyPositioned { panelCoords = it },
         ) {
-            if (pinned.isEmpty() && recent.isEmpty()) {
+            if (!anyVisible) {
                 ClipEmptyState(historyOff = !settings.clipboardHistory, modifier = Modifier.fillMaxSize().entrance())
             } else {
-                val onLongPress: (ClipItem, LayoutCoordinates) -> Unit = { item, coords ->
+                val openMenu: (ClipItem, LayoutCoordinates) -> Unit = { item, coords ->
                     val root = panelCoords
                     if (root != null && root.isAttached && coords.isAttached) {
                         val topLeft = root.localPositionOf(coords, Offset.Zero)
@@ -156,54 +204,72 @@ fun ClipboardPanel(
                         menu = MenuTarget(item, Rect(topLeft, Size(size.width.toFloat(), size.height.toFloat())))
                     }
                 }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(COLUMNS),
-                    state = rememberLazyGridState(),
-                    modifier = Modifier.fillMaxSize().entrance(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (pinned.isNotEmpty()) {
-                        item(key = "h-pinned", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                            SectionHeader(
-                                stringResource(R.string.panel_clip_pinned),
-                                PanelIcons.PushPin,
-                                Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
-                            )
-                        }
-                        // Keyed by id only, so pinning glides the same card into the other section.
-                        // Yalnız kimlikle anahtarlı; sabitlemek aynı kartı öbür bölüme kaydırır.
-                        items(pinned, key = { it.id }, contentType = { "card" }) { item ->
-                            ClipCard(
-                                item = item,
-                                now = now,
-                                onAction = { act(it) },
-                                onLongPress = onLongPress,
-                                modifier = Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
-                            )
-                        }
+                Column(Modifier.fillMaxSize().entrance()) {
+                    FilterBar(
+                        filter = filter,
+                        onFilter = { filter = it },
+                        onSearch = { act(KeyAction.StartClipSearch) },
+                    )
+                    if (pinned.isEmpty() && recent.isEmpty() && settings.clipboardHistory) {
+                        Text(
+                            text = stringResource(R.string.panel_clip_filter_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = RubyTheme.colors.yazi2,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
+                        )
                     }
-                    if (!settings.clipboardHistory) {
-                        item(key = "h-off", span = { GridItemSpan(maxLineSpan) }, contentType = "notice") {
-                            HistoryOffNotice(Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(COLUMNS),
+                        state = rememberLazyGridState(),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (pinned.isNotEmpty()) {
+                            item(key = "h-pinned", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                                SectionHeader(
+                                    stringResource(R.string.panel_clip_pinned),
+                                    PanelIcons.PushPin,
+                                    Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                                )
+                            }
+                            // Keyed by id only, so pinning glides the same card into the other section.
+                            // Yalnız kimlikle anahtarlı; sabitlemek aynı kartı öbür bölüme kaydırır.
+                            items(pinned, key = { it.id }, contentType = { "card" }) { item ->
+                                ClipCard(
+                                    item = item,
+                                    now = now,
+                                    onAction = { act(it) },
+                                    onDelete = requestDelete,
+                                    onMenu = openMenu,
+                                    modifier = Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                                )
+                            }
                         }
-                    } else if (recent.isNotEmpty()) {
-                        item(key = "h-recent", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                            SectionHeader(
-                                recentHeader(settings.clipboardExpiryMinutes),
-                                null,
-                                Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
-                            )
-                        }
-                        items(recent, key = { it.id }, contentType = { "card" }) { item ->
-                            ClipCard(
-                                item = item,
-                                now = now,
-                                onAction = { act(it) },
-                                onLongPress = onLongPress,
-                                modifier = Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
-                            )
+                        if (!settings.clipboardHistory) {
+                            item(key = "h-off", span = { GridItemSpan(maxLineSpan) }, contentType = "notice") {
+                                HistoryOffNotice(Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec))
+                            }
+                        } else if (recent.isNotEmpty()) {
+                            item(key = "h-recent", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                                SectionHeader(
+                                    recentHeader(settings.clipboardExpiryMinutes),
+                                    null,
+                                    Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                                )
+                            }
+                            items(recent, key = { it.id }, contentType = { "card" }) { item ->
+                                ClipCard(
+                                    item = item,
+                                    now = now,
+                                    onAction = { act(it) },
+                                    onDelete = requestDelete,
+                                    onMenu = openMenu,
+                                    modifier = Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec),
+                                )
+                            }
                         }
                     }
                 }
@@ -231,12 +297,160 @@ fun ClipboardPanel(
                         item = t.item,
                         onDismiss = { menu = null },
                         onAction = { act(it) },
+                        onDelete = requestDelete,
                     )
                 }
+            }
+
+            // Snackbar-like undo bar at the bottom. / Altta snackbar benzeri geri alma çubuğu.
+            AnimatedVisibility(
+                visible = pending != null,
+                enter = if (animate) fadeIn(tween(MotionMs.SHORT)) + slideInVertically(tween(MotionMs.MEDIUM)) { it / 2 } else fadeIn(tween(0)),
+                exit = if (animate) fadeOut(tween(MotionMs.FAST)) + slideOutVertically(tween(MotionMs.SHORT)) { it / 2 } else fadeOut(tween(0)),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            ) {
+                UndoBar(onUndo = { pending = null })
             }
         }
     }
 }
+
+// ---------------------------------------------------------------- Filter bar / Süzgeç çubuğu
+
+/**
+ * Search pill (opens typing over the letters) and Material-style filter chips. Scrolls on narrow screens.
+ * Arama hapı (harflerin üstünde yazmayı açar) ve Material tarzı süzgeç hapları. Dar ekranda kayar.
+ */
+@Composable
+private fun FilterBar(filter: ClipFilter, onFilter: (ClipFilter) -> Unit, onSearch: () -> Unit) {
+    val colors = RubyTheme.colors
+    val scroll = rememberScrollState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .fadingEdges(scroll)
+            .horizontalScroll(scroll)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val searchLabel = stringResource(R.string.panel_clip_search)
+        Row(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(RubyTheme.corners.pill)
+                .background(colors.yuzey3.asSurface())
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = colors.yazi),
+                    role = Role.Button,
+                    onClick = onSearch,
+                )
+                .padding(start = 10.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(PanelIcons.Search, contentDescription = null, tint = colors.yazi, modifier = Modifier.size(18.dp))
+            Text(searchLabel, style = MaterialTheme.typography.labelLarge, color = colors.yazi, maxLines = 1)
+        }
+        ClipFilter.entries.forEach { f ->
+            FilterChipPill(
+                label = stringResource(filterLabel(f)),
+                selected = f == filter,
+                onClick = { onFilter(f) },
+            )
+        }
+    }
+}
+
+private fun filterLabel(f: ClipFilter): Int = when (f) {
+    ClipFilter.ALL -> R.string.panel_clip_filter_all
+    ClipFilter.PINNED -> R.string.panel_clip_filter_pinned
+    ClipFilter.LINKS -> R.string.panel_clip_filter_links
+    ClipFilter.CODES -> R.string.panel_clip_filter_codes
+}
+
+/** M3 filter chip from theme tokens: outlined at rest, tonal with a check when selected. / M3 süzgeç hapı. */
+@Composable
+private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = RubyTheme.colors
+    val shape = RubyTheme.corners.pill
+    Row(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(shape)
+            .then(
+                if (selected) {
+                    Modifier.background(colors.ton.asSurface())
+                } else {
+                    Modifier.border(1.dp, colors.kenar, shape)
+                },
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = if (selected) colors.tonUstu else colors.yazi),
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .semantics { this.selected = selected }
+            .padding(start = if (selected) 8.dp else 12.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (selected) Icon(PanelIcons.Check, contentDescription = null, tint = colors.tonUstu, modifier = Modifier.size(18.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) colors.tonUstu else colors.yazi,
+            maxLines = 1,
+        )
+    }
+}
+
+/** "Clip deleted · Undo". / "Kopya silindi · Geri al". */
+@Composable
+private fun UndoBar(onUndo: () -> Unit) {
+    val colors = RubyTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RubyTheme.corners.shape(12.dp))
+            .background(colors.ton)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.panel_clip_deleted),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.tonUstu,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .clip(RubyTheme.corners.pill)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = colors.tonUstu),
+                    role = Role.Button,
+                    onClick = onUndo,
+                )
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.panel_clip_undo),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.vurgu,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Cards / Kartlar
 
 @Composable
 private fun recentHeader(expiryMinutes: Int): String = when {
@@ -262,7 +476,7 @@ private fun SectionHeader(text: String, icon: ImageVector?, modifier: Modifier =
         if (icon != null) Icon(icon, contentDescription = null, tint = colors.yazi2, modifier = Modifier.size(14.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = colors.yazi2,
             maxLines = 1,
@@ -271,21 +485,21 @@ private fun SectionHeader(text: String, icon: ImageVector?, modifier: Modifier =
     }
 }
 
-internal fun clipTypeIcon(type: ClipType): ImageVector? = when (type) {
+internal fun clipTypeIcon(type: ClipType): ImageVector = when (type) {
     ClipType.LINK -> PanelIcons.Link
     ClipType.EMAIL -> PanelIcons.Mail
     ClipType.PHONE -> PanelIcons.Phone
     ClipType.CODE -> PanelIcons.Key
-    ClipType.TEXT -> null
+    ClipType.TEXT -> PanelIcons.ShortText
 }
 
 @Composable
-private fun clipTypeLabel(type: ClipType): String? = when (type) {
+private fun clipTypeLabel(type: ClipType): String = when (type) {
     ClipType.LINK -> stringResource(R.string.panel_clip_type_link)
     ClipType.EMAIL -> stringResource(R.string.panel_clip_type_email)
     ClipType.PHONE -> stringResource(R.string.panel_clip_type_phone)
     ClipType.CODE -> stringResource(R.string.panel_clip_type_code)
-    ClipType.TEXT -> null
+    ClipType.TEXT -> stringResource(R.string.panel_clip_type_text)
 }
 
 @Composable
@@ -302,19 +516,22 @@ private fun ClipCard(
     item: ClipItem,
     now: Long,
     onAction: (KeyAction) -> Unit,
-    onLongPress: (ClipItem, LayoutCoordinates) -> Unit,
+    onDelete: (ClipItem) -> Unit,
+    onMenu: (ClipItem, LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = RubyTheme.colors
     val haptic = LocalHapticFeedback.current
-    val info = remember(item.text) { detectClip(item.text) }
+    // Sensitive clips count as codes for the label, whatever their text looks like.
+    // Hassas kopyalar, metinleri neye benzerse benzesin etikette kod sayılır.
+    val info = remember(item.text, item.sensitive) {
+        detectClip(item.text).let { if (item.sensitive && it.type == ClipType.TEXT) ClipInfo(ClipType.CODE) else it }
+    }
     val preview = remember(item.text) { clipPreview(item.text) }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var width by remember { mutableIntStateOf(1) }
     var offsetX by remember(item.id) { mutableFloatStateOf(0f) }
     val dragState = rememberDraggableState { delta -> offsetX += delta }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val animate = RubyTheme.animationsEnabled
     val shape = RubyTheme.corners.shape(12.dp)
     // Pin badge grows in when the card gets pinned (no animation on first show).
@@ -355,7 +572,8 @@ private fun ClipCard(
                                 offsetX = v
                             }
                         }
-                        onAction(KeyAction.DeleteClip(item.id))
+                        onDelete(item)
+                        offsetX = 0f
                     } else if (animate) {
                         animate(offsetX, 0f, velocity, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)) { v, _ ->
                             offsetX = v
@@ -369,31 +587,38 @@ private fun ClipCard(
                 val f = (abs(offsetX) / (width * 1.1f)).coerceIn(0f, 1f)
                 translationX = offsetX
                 alpha = 1f - f * 0.85f
-                val s = (if (pressed) 0.97f else 1f) - 0.04f * f
+                val s = 1f - 0.04f * f
                 scaleX = s
                 scaleY = s
             }
             .clip(shape)
             .background(colors.yuzey3.asSurface())
             .combinedClickable(
-                interactionSource = interaction,
-                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = colors.yazi),
                 role = Role.Button,
                 onClick = { onAction(KeyAction.PasteClip(item.text)) },
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    coords?.let { onLongPress(item, it) }
+                    coords?.let { onMenu(item, it) }
                 },
             ),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            ClipHeader(
+                item = item,
+                type = info.type,
+                now = now,
+                pinScale = pinScale,
+                onMore = { coords?.let { onMenu(item, it) } },
+            )
             Text(
                 text = if (masked) CLIP_MASK else preview,
                 style = if (masked) {
-                    MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 17.sp, letterSpacing = 2.sp)
+                    MaterialTheme.typography.bodyMedium.copy(letterSpacing = 2.sp)
                 } else {
                     MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp)
                 },
@@ -402,10 +627,10 @@ private fun ClipCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = if (item.pinned) 14.dp else 0.dp)
+                    .padding(end = 10.dp)
                     .then(if (masked) Modifier.semantics { contentDescription = hiddenLabel } else Modifier),
             )
-            if (item.sensitive && (masked || info.type != ClipType.CODE || info.value == null)) {
+            if (item.sensitive && (masked || info.value == null)) {
                 RevealChip(revealed = !masked, onToggle = { revealed = !revealed })
             } else if (info.type == ClipType.CODE && info.value != null && info.value != item.text.trim()) {
                 // A code found inside a longer message: one tap pastes just the digits.
@@ -413,11 +638,16 @@ private fun ClipCard(
                 val pasteCode = stringResource(R.string.panel_clip_paste_code, info.value)
                 Row(
                     modifier = Modifier
+                        .height(28.dp)
                         .clip(RubyTheme.corners.pill)
                         .background(colors.ton.asSurface())
-                        .clickable(role = Role.Button) { onAction(KeyAction.PasteClip(info.value)) }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = colors.tonUstu),
+                            role = Role.Button,
+                        ) { onAction(KeyAction.PasteClip(info.value)) }
                         .semantics(mergeDescendants = true) { contentDescription = pasteCode }
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -431,16 +661,36 @@ private fun ClipCard(
                     )
                 }
             }
-            ClipMeta(item, info.type, now)
         }
+    }
+}
+
+/**
+ * Card top row: type icon + "Link · 2 min ago", pin badge, ⋯ button (opens the same menu as long-press).
+ * Kart üst satırı: tür simgesi + "Bağlantı · 2 dk önce", iğne rozeti, ⋯ düğmesi (uzun basmayla aynı menü).
+ */
+@Composable
+private fun ClipHeader(item: ClipItem, type: ClipType, now: Long, pinScale: Float, onMore: () -> Unit) {
+    val colors = RubyTheme.colors
+    val typeLabel = clipTypeLabel(type)
+    val time = if (item.pinned) null else relativeTimeLabel(relativeTime(now, item.timeMs))
+    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(clipTypeIcon(type), contentDescription = null, tint = colors.vurgu, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = listOfNotNull(typeLabel, time).joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.yazi2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         if (pinScale > 0.01f) {
             Icon(
                 imageVector = PanelIcons.PushPin,
                 contentDescription = stringResource(R.string.panel_clip_pinned_badge),
                 tint = colors.vurgu,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp)
                     .size(14.dp)
                     .graphicsLayer {
                         scaleX = pinScale
@@ -450,6 +700,13 @@ private fun ClipCard(
                     },
             )
         }
+        StripIconButton(
+            icon = PanelIcons.MoreHoriz,
+            contentDescription = stringResource(R.string.panel_clip_more),
+            onClick = onMore,
+            size = 36.dp,
+            iconSize = 20.dp,
+        )
     }
 }
 
@@ -463,16 +720,18 @@ private const val REVEAL_MS = 15_000L
 @Composable
 private fun RevealChip(revealed: Boolean, onToggle: () -> Unit) {
     val colors = RubyTheme.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val label = stringResource(if (revealed) R.string.panel_clip_hide else R.string.panel_clip_reveal)
     Row(
         modifier = Modifier
             .height(28.dp)
-            .pressScale(pressed, 0.95f)
             .clip(RubyTheme.corners.pill)
             .background(colors.ton.asSurface())
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onToggle)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = colors.tonUstu),
+                role = Role.Button,
+                onClick = onToggle,
+            )
             .semantics(mergeDescendants = true) { contentDescription = label }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -494,38 +753,22 @@ private fun RevealChip(revealed: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** Footer: type icon + label, relative time (history only). / Alt satır: tür simgesi + etiket, göreli zaman. */
 @Composable
-private fun ClipMeta(item: ClipItem, type: ClipType, now: Long) {
-    val colors = RubyTheme.colors
-    val typeLabel = clipTypeLabel(type)
-    val time = if (item.pinned) null else relativeTimeLabel(relativeTime(now, item.timeMs))
-    if (typeLabel == null && time == null) return
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        clipTypeIcon(type)?.let {
-            Icon(it, contentDescription = null, tint = colors.vurgu, modifier = Modifier.size(12.dp))
-        }
-        val text = listOfNotNull(typeLabel, time).joinToString(" · ")
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = colors.yazi2,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun CardMenu(item: ClipItem, onDismiss: () -> Unit, onAction: (KeyAction) -> Unit) {
+private fun CardMenu(
+    item: ClipItem,
+    onDismiss: () -> Unit,
+    onAction: (KeyAction) -> Unit,
+    onDelete: (ClipItem) -> Unit,
+) {
     val colors = RubyTheme.colors
     val info = remember(item.text) { detectClip(item.text) }
     Column(
         modifier = Modifier
-            .widthIn(min = 140.dp, max = 240.dp)
+            .widthIn(min = 160.dp, max = 240.dp)
             .width(IntrinsicSize.Max)
             .clip(RubyTheme.corners.shape(12.dp))
             .background(colors.ton)
-            .padding(6.dp),
+            .padding(vertical = 6.dp),
     ) {
         MenuRow(PanelIcons.ContentPaste, stringResource(R.string.panel_clip_paste)) {
             onAction(KeyAction.PasteClip(item.text))
@@ -545,8 +788,12 @@ private fun CardMenu(item: ClipItem, onDismiss: () -> Unit, onAction: (KeyAction
             onAction(KeyAction.PinClip(item.id, !item.pinned))
             onDismiss()
         }
+        MenuRow(PanelIcons.TextFields, stringResource(R.string.panel_clip_edit)) {
+            onAction(KeyAction.StartClipEdit(item.id, item.text))
+            onDismiss()
+        }
         MenuRow(PanelIcons.Delete, stringResource(R.string.panel_clip_delete)) {
-            onAction(KeyAction.DeleteClip(item.id))
+            onDelete(item)
             onDismiss()
         }
     }
@@ -558,17 +805,21 @@ private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clip(RubyTheme.corners.shape(8.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .height(44.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = colors.tonUstu),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = colors.tonUstu, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = colors.tonUstu, modifier = Modifier.size(20.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+            style = MaterialTheme.typography.bodyLarge,
             color = colors.tonUstu,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

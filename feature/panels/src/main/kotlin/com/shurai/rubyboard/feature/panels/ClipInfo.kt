@@ -4,6 +4,8 @@
 // Neden saf: ikisi de birim testli ve her kartta çalışır; ucuz ve Android türsüz olmalı.
 package com.shurai.rubyboard.feature.panels
 
+import com.shurai.rubyboard.core.model.ClipItem
+
 enum class ClipType { TEXT, LINK, EMAIL, PHONE, CODE }
 
 /**
@@ -112,4 +114,33 @@ fun clipPreview(text: String, maxLines: Int = 3, maxChars: Int = 300): String {
         .take(maxLines).toList()
     val joined = lines.joinToString("\n")
     return if (joined.length > maxChars) joined.substring(0, maxChars) + "…" else joined
+}
+
+/** Quick filters of the clipboard panel. / Pano panelinin hızlı süzgeçleri. */
+enum class ClipFilter { ALL, PINNED, LINKS, CODES }
+
+/**
+ * Applies a quick filter and a search query (case- and Turkish-accent-insensitive, so "sifre" finds "Şifre").
+ * Sensitive clips are only matched on their type, never on their hidden text, so a search cannot reveal them.
+ * Order is kept: the caller already sorts.
+ * Hızlı süzgeç ve arama sorgusu uygular (büyük/küçük harf ve Türkçe işaretten bağımsız; "sifre" "Şifre"yi bulur).
+ * Hassas kopyalar gizli metinleriyle değil, yalnız türleriyle eşleşir; arama onları açığa çıkaramaz.
+ * Sıra korunur: çağıran zaten sıralar.
+ */
+fun filterClips(
+    items: List<ClipItem>,
+    filter: ClipFilter = ClipFilter.ALL,
+    query: String = "",
+    classify: (String) -> ClipInfo = ::detectClip,
+): List<ClipItem> {
+    val q = foldForSearch(query.trim())
+    return items.filter { item ->
+        val typeOk = when (filter) {
+            ClipFilter.ALL -> true
+            ClipFilter.PINNED -> item.pinned
+            ClipFilter.LINKS -> classify(item.text).type == ClipType.LINK
+            ClipFilter.CODES -> item.sensitive || classify(item.text).type == ClipType.CODE
+        }
+        typeOk && (q.isEmpty() || (!item.sensitive && q in foldForSearch(item.text)))
+    }
 }
