@@ -2,6 +2,8 @@
 // Şerit ve panellerin saf kararları; birim testli olsunlar diye Compose'dan bağımsız.
 package com.shurai.rubyboard.feature.panels
 
+import com.shurai.rubyboard.core.model.ClipItem
+import com.shurai.rubyboard.core.model.KeyAction
 import com.shurai.rubyboard.core.model.KeyboardBackground
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.Panel
@@ -75,3 +77,37 @@ internal fun surfaceAlpha(settings: KeyboardSettings?): Float =
     } else {
         1f
     }
+
+/**
+ * Opacity of the strip bar's own background. Solid over a theme colour; over an image it is translucent but
+ * never below 82 %, because text and icons on the strip must stay readable whatever the picture is.
+ * Şerit çubuğunun kendi zemininin opaklığı. Tema renginde tam; resimde yarı saydam ama %82'nin altına inmez,
+ * çünkü şeritteki yazı ve simgeler resim ne olursa olsun okunmalıdır.
+ */
+internal fun stripSurfaceAlpha(settings: KeyboardSettings?): Float =
+    if (settings != null && settings.background == KeyboardBackground.IMAGE) {
+        surfaceAlpha(settings).coerceIn(STRIP_MIN_IMAGE_ALPHA, STRIP_MAX_IMAGE_ALPHA)
+    } else {
+        1f
+    }
+
+internal const val STRIP_MIN_IMAGE_ALPHA = 0.82f
+internal const val STRIP_MAX_IMAGE_ALPHA = 0.92f
+
+/**
+ * The search field's X: first clears the query (StartEmojiSearch resets it to ""), only an empty field closes.
+ * Why: a mistyped query should not throw the user out of search.
+ * Arama alanının X'i: önce sorguyu siler (StartEmojiSearch onu "" yapar), yalnız boş alan kapatır.
+ * Neden: yanlış yazılan sorgu kullanıcıyı aramadan atmamalı.
+ */
+internal fun emojiSearchClearAction(query: String): KeyAction =
+    if (query.isNotEmpty()) KeyAction.StartEmojiSearch else KeyAction.StopEmojiSearch
+
+/**
+ * Whether a clip card hides its text: sensitive clips stay masked until the user taps "show".
+ * Kart metnini gizler mi: hassas kopyalar kullanıcı "göster"e dokunana dek maskeli kalır.
+ */
+internal fun isMasked(item: ClipItem, revealed: Boolean): Boolean = item.sensitive && !revealed
+
+/** Fixed-length mask: the real length is not leaked. / Sabit uzunlukta maske: gerçek uzunluk sızmaz. */
+internal const val CLIP_MASK = "••••••••"

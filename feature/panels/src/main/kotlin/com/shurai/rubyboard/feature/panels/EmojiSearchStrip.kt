@@ -62,7 +62,7 @@ fun EmojiSearchStrip(
     modifier: Modifier = Modifier,
     /** For surface opacity over an image background; null = opaque. / Resimli arka planda yüzey opaklığı. */
     settings: KeyboardSettings? = null,
-) = ProvideSurfaceAlpha(settings) { EmojiSearchContent(query, onAction, modifier) }
+) = ProvideSurfaceAlpha(settings) { EmojiSearchContent(query, onAction, modifier.stripSurface(settings)) }
 
 @Composable
 private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, modifier: Modifier) {
@@ -115,11 +115,11 @@ private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, mod
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(StripHeight).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(StripHeight).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(44.dp)
                     .clip(RubyTheme.corners.pill)
                     .background(colors.yuzey3.asSurface()),
                 verticalAlignment = Alignment.CenterVertically,
@@ -128,8 +128,7 @@ private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, mod
                     icon = PanelIcons.ArrowBack,
                     contentDescription = stringResource(R.string.panel_emoji_search_close),
                     onClick = { onAction(KeyAction.StopEmojiSearch) },
-                    size = 40.dp,
-                    iconSize = 20.dp,
+                    size = 44.dp,
                 )
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     if (query.isEmpty()) {
@@ -152,12 +151,15 @@ private fun EmojiSearchContent(query: String, onAction: (KeyAction) -> Unit, mod
                         Cursor()
                     }
                 }
+                // X clears a typed query first; on an empty field it closes search.
+                // X önce yazılan sorguyu siler; boş alanda aramayı kapatır.
                 StripIconButton(
                     icon = PanelIcons.Close,
-                    contentDescription = stringResource(R.string.panel_emoji_search_close),
-                    onClick = { onAction(KeyAction.StopEmojiSearch) },
-                    size = 40.dp,
-                    iconSize = 20.dp,
+                    contentDescription = stringResource(
+                        if (query.isEmpty()) R.string.panel_emoji_search_close else R.string.panel_emoji_search_clear,
+                    ),
+                    onClick = { onAction(emojiSearchClearAction(query)) },
+                    size = 44.dp,
                 )
             }
         }

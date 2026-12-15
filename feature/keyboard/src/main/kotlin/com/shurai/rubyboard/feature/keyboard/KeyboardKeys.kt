@@ -127,6 +127,8 @@ fun KeyboardKeys(
         numberRow = settings.numberRow,
         emojiKey = settings.showEmojiKey,
         languageKey = settings.showLanguageKey || state.canSwitchIme,
+        turkishEnabled = Language.TR in settings.languages,
+        hints = settings.keyHints,
     )
     val layout = remember(params) { KeyboardLayouts.build(params) }
     val overlay = remember { OverlayState() }

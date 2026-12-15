@@ -73,6 +73,9 @@
     <string name="set_layout_q_short">Q keyboard</string>
     <string name="set_layout_f_short">F keyboard</string>
     <string name="set_layout_qwerty">QWERTY</string>
+    <string name="set_layout_tr_en_q">English QWERTY (Turkish letters on long-press)</string>
+    <string name="set_layout_en_q_short">English Q</string>
+    <string name="set_layout_tr_en_q_name">Turkish (English QWERTY)</string>
     <string name="set_height_0">Very short</string>
     <string name="set_height_1">Short</string>
     <string name="set_height_2">Medium</string>
@@ -110,6 +113,10 @@
     <string name="set_double_space">Double space types a period</string>
     <string name="set_double_space_summary">Then a space and a capital</string>
     <string name="set_long_press_delay">Long-press delay</string>
+    <string name="set_key_hints">Key hints</string>
+    <string name="set_key_hints_summary">Small digit, symbol or Turkish letter in the key corner</string>
+    <string name="set_swipe_up_hint">Swipe up for the hint</string>
+    <string name="set_swipe_up_hint_summary">Flick a key up to type its corner character without waiting</string>
     <string name="set_glide_header">Glide</string>
     <string name="set_glide_typing">Glide typing</string>
     <string name="set_glide_typing_summary">Slide across the letters without lifting your finger</string>

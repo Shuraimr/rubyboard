@@ -75,7 +75,7 @@ internal class EditCosts(private val proximity: KeyProximity) {
     fun ins(d: Char, prevD: Char): Float = when {
         d == '\'' -> 0.15f
         d == prevD -> 0.35f
-        else -> 1f
+        else -> INS
     }
 
     /** Extra typed char [t] not in the word (a repeated key is cheap). / Kelimede olmayan fazla [t]. */
@@ -121,8 +121,9 @@ internal class EditCosts(private val proximity: KeyProximity) {
     }
 
     companion object {
-        const val FOLD = 0.15f
+        const val FOLD = 0.1f
         const val NEAR = 0.6f
         const val TRANSPOSE = 0.6f
+        const val INS = 0.85f
     }
 }

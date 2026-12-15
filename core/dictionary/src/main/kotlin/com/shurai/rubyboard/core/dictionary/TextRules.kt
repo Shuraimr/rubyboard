@@ -30,6 +30,16 @@ internal object TextRules {
         return String(a)
     }
 
+    /**
+     * Diacritic- and apostrophe-insensitive key: "istanbul'da" and "istanbulda" share it, as do "çok" and "cok".
+     * Şapka ve kesmeye duyarsız anahtar: "istanbul'da" ile "istanbulda", "çok" ile "cok" aynı anahtarı paylaşır.
+     */
+    fun foldKey(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (c in s) if (c != '\'') sb.append(fold(c))
+        return sb.toString()
+    }
+
     /** Lowercases one char with the language's rules (TR: I→ı, İ→i). / Tek karakteri dilin kurallarıyla küçültür. */
     fun lower(c: Char, language: Language): Char {
         if (language == Language.TR) {

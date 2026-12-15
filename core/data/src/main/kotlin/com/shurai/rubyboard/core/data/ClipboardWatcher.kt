@@ -118,6 +118,9 @@ class ClipboardWatcher(
         val ageMs = if (initial) clip.ageMs else 0L
         val text = clip.text
         if (text.isBlank()) return
+        // The app's own mark wins; otherwise guess (OTP / password) so the panel masks it and it stays in memory only.
+        // Uygulamanın kendi işareti önce gelir; yoksa tahmin et (OTP / şifre): panel maskeler, yalnız bellekte kalır.
+        val sensitive = clip.sensitive || SensitiveClip.looksSensitive(text)
         val now = clock()
         // Android often fires the listener twice for one copy; our own copy also echoes back.
         // Android tek kopyada dinleyiciyi çoğu kez iki kez çağırır; kendi kopyamız da geri yankılanır.
@@ -134,11 +137,11 @@ class ClipboardWatcher(
 
         val s = latestSettings ?: settings.firstOrNull() ?: KeyboardSettings()
         if (s.clipboardHistory && !incognito()) {
-            repository.add(text, clip.sensitive)
+            repository.add(text, sensitive)
             repository.prune(s, now)
         }
         if (s.clipboardSuggestion) {
-            offer(FileClipboardRepository.capText(text), if (clip.sensitive) SENSITIVE_OFFER_MS else OFFER_LIFETIME_MS - ageMs)
+            offer(FileClipboardRepository.capText(text), if (sensitive) SENSITIVE_OFFER_MS else OFFER_LIFETIME_MS - ageMs)
         }
     }
 

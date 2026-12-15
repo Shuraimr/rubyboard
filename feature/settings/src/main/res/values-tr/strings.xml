@@ -73,6 +73,9 @@
     <string name="set_layout_q_short">Q klavye</string>
     <string name="set_layout_f_short">F klavye</string>
     <string name="set_layout_qwerty">QWERTY</string>
+    <string name="set_layout_tr_en_q">İngilizce Q (Türkçe harfler uzun basmada)</string>
+    <string name="set_layout_en_q_short">İngilizce Q</string>
+    <string name="set_layout_tr_en_q_name">Türkçe (İngilizce Q)</string>
     <string name="set_height_0">Çok kısa</string>
     <string name="set_height_1">Kısa</string>
     <string name="set_height_2">Orta</string>
@@ -110,6 +113,10 @@
     <string name="set_double_space">Çift boşluk nokta koyar</string>
     <string name="set_double_space_summary">Ardından boşluk ve büyük harf</string>
     <string name="set_long_press_delay">Uzun basma süresi</string>
+    <string name="set_key_hints">Tuş ipuçları</string>
+    <string name="set_key_hints_summary">Tuş köşesinde küçük rakam, sembol ya da Türkçe harf</string>
+    <string name="set_swipe_up_hint">İpucu için yukarı kaydır</string>
+    <string name="set_swipe_up_hint_summary">Tuşu yukarı fiskeleyince köşedeki karakter beklemeden yazılır</string>
     <string name="set_glide_header">Glide</string>
     <string name="set_glide_typing">Kaydırarak yazma</string>
     <string name="set_glide_typing_summary">Parmağını kaldırmadan harflerin üstünden geç</string>

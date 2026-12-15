@@ -1,9 +1,9 @@
 // The 48 dp top strip (Figma Şerit 229:1415): toolbar, suggestions, incognito, clipboard offer, panel header.
 // It only renders state.strip and emits KeyAction; the IME controller owns every state change.
-// Transparent: the app paints the keyboard background (theme colour or image) behind it.
+// Its own bar: yuzey2 one tonal step above the keys with a hairline below (translucent over an image).
 // 48 dp üst şerit (Figma Şerit 229:1415): araç çubuğu, öneriler, gizli mod, pano önerisi, panel başlığı.
 // Yalnızca state.strip'i çizer ve KeyAction yayar; her durum değişikliği IME denetleyicisindedir.
-// Saydam: klavye arka planını (tema rengi ya da resim) arkasına uygulama boyar.
+// Kendi çubuğu: tuşlardan bir ton yukarıda yuzey2, altta ince çizgi (resimde yarı saydam).
 package com.shurai.rubyboard.feature.panels
 
 import androidx.compose.animation.AnimatedContent
@@ -113,6 +113,7 @@ fun KeyboardStrip(
             modifier = modifier
                 .fillMaxWidth()
                 .height(StripHeight)
+                .stripSurface(settings)
                 .padding(horizontal = 4.dp),
         ) { content ->
             Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -229,7 +230,6 @@ private fun RowScope.Toolbar(
             .fadingEdges(scroll)
             .horizontalScroll(scroll),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         StripIconButton(
             PanelIcons.Mood,
@@ -352,7 +352,8 @@ private fun RowScope.SuggestionsRow(
 
 @Composable
 private fun CellDivider() {
-    Box(Modifier.width(1.dp).height(20.dp).background(RubyTheme.colors.kenar))
+    // Light outline-variant rule: separates the words without boxing them. / Hafif ayraç: kelimeleri kutulamadan ayırır.
+    Box(Modifier.width(1.dp).height(24.dp).background(RubyTheme.colors.kenar))
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -369,7 +370,7 @@ private fun SuggestionCell(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressFill by animateColorAsState(
-        targetValue = colors.yazi.copy(alpha = if (pressed) 0.10f else 0f),
+        targetValue = colors.yazi.copy(alpha = if (pressed) 0.14f else 0f),
         animationSpec = fadeSpec(MotionMs.FAST),
         label = "cellPress",
     )
@@ -565,7 +566,7 @@ private fun RowScope.ClipboardOfferRow(
             icon = PanelIcons.Close,
             contentDescription = stringResource(R.string.panel_offer_dismiss),
             onClick = { onAction(KeyAction.DismissClipboardOffer) },
-            iconSize = 18.dp,
+            iconSize = 20.dp,
         )
     }
     MicButton(onAction)

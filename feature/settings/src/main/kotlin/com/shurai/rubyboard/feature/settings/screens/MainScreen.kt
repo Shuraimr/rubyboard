@@ -57,7 +57,13 @@ internal fun MainScreen(
     val learned by learnedWords.data.collectAsState(initial = null)
     val wordCount = remember(learned) { learned?.let { PersonalDictionary.count(it) } }
 
-    val trName = stringResource(if (s.turkishLayout == TurkishLayout.F) R.string.set_layout_tr_f else R.string.set_layout_tr_q)
+    val trName = stringResource(
+        when (s.turkishLayout) {
+            TurkishLayout.Q -> R.string.set_layout_tr_q
+            TurkishLayout.F -> R.string.set_layout_tr_f
+            TurkishLayout.EN_Q -> R.string.set_layout_tr_en_q_name
+        },
+    )
     val enName = stringResource(R.string.set_lang_en)
     val langSummary = s.languages.joinToString(" · ") { l ->
         when (l) {

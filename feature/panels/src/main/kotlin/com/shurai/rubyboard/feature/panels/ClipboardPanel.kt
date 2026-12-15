@@ -320,6 +320,19 @@ private fun ClipCard(
     // Pin badge grows in when the card gets pinned (no animation on first show).
     // Kart sabitlenince iğne rozeti büyüyerek belirir (ilk gösterimde animasyon yok).
     val pinScale by animateFloatAsState(if (item.pinned) 1f else 0f, moveSpec(Spring.StiffnessMedium), label = "pin")
+    // Sensitive clips (password, code) are masked; "show" reveals for a short while, then they hide again,
+    // so a panel left open does not keep a secret on screen.
+    // Hassas kopyalar (şifre, kod) maskelidir; "göster" kısa süre açar, sonra yeniden gizlenir; açık kalan
+    // panel sırrı ekranda tutmaz.
+    var revealed by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(revealed) {
+        if (revealed) {
+            delay(REVEAL_MS)
+            revealed = false
+        }
+    }
+    val masked = isMasked(item, revealed)
+    val hiddenLabel = stringResource(R.string.panel_clip_hidden)
 
     Box(
         modifier = modifier
@@ -378,16 +391,25 @@ private fun ClipCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = preview,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                text = if (masked) CLIP_MASK else preview,
+                style = if (masked) {
+                    MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 17.sp, letterSpacing = 2.sp)
+                } else {
+                    MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp)
+                },
                 color = colors.yazi,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = if (item.pinned) 14.dp else 0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = if (item.pinned) 14.dp else 0.dp)
+                    .then(if (masked) Modifier.semantics { contentDescription = hiddenLabel } else Modifier),
             )
-            // A code found inside a longer message: one tap pastes just the digits.
-            // Uzun mesajda bulunan kod: tek dokunuş yalnız rakamları yapıştırır.
-            if (info.type == ClipType.CODE && info.value != null && info.value != item.text.trim()) {
+            if (item.sensitive && (masked || info.type != ClipType.CODE || info.value == null)) {
+                RevealChip(revealed = !masked, onToggle = { revealed = !revealed })
+            } else if (info.type == ClipType.CODE && info.value != null && info.value != item.text.trim()) {
+                // A code found inside a longer message: one tap pastes just the digits.
+                // Uzun mesajda bulunan kod: tek dokunuş yalnız rakamları yapıştırır.
                 val pasteCode = stringResource(R.string.panel_clip_paste_code, info.value)
                 Row(
                     modifier = Modifier
@@ -431,6 +453,47 @@ private fun ClipCard(
     }
 }
 
+/** How long a revealed sensitive clip stays visible. / Açılan hassas kopyanın görünür kaldığı süre. */
+private const val REVEAL_MS = 15_000L
+
+/**
+ * "Show" / "Hide" pill of a sensitive card. A separate target, not the card: tapping the card still pastes.
+ * Hassas kartın "Göster" / "Gizle" hapı. Kart değil ayrı hedef: karta dokunmak yine yapıştırır.
+ */
+@Composable
+private fun RevealChip(revealed: Boolean, onToggle: () -> Unit) {
+    val colors = RubyTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val label = stringResource(if (revealed) R.string.panel_clip_hide else R.string.panel_clip_reveal)
+    Row(
+        modifier = Modifier
+            .height(28.dp)
+            .pressScale(pressed, 0.95f)
+            .clip(RubyTheme.corners.pill)
+            .background(colors.ton.asSurface())
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onToggle)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = if (revealed) PanelIcons.VisibilityOff else PanelIcons.Key,
+            contentDescription = null,
+            tint = colors.tonUstu,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.tonUstu,
+            maxLines = 1,
+        )
+    }
+}
+
 /** Footer: type icon + label, relative time (history only). / Alt satır: tür simgesi + etiket, göreli zaman. */
 @Composable
 private fun ClipMeta(item: ClipItem, type: ClipType, now: Long) {
@@ -469,7 +532,8 @@ private fun CardMenu(item: ClipItem, onDismiss: () -> Unit, onAction: (KeyAction
             onDismiss()
         }
         if (info.type == ClipType.CODE && info.value != null && info.value != item.text.trim()) {
-            MenuRow(PanelIcons.Key, stringResource(R.string.panel_clip_paste_code, info.value)) {
+            // Masked clips do not show the code in the menu either. / Maskeli kopyalar menüde de kodu göstermez.
+            MenuRow(PanelIcons.Key, stringResource(R.string.panel_clip_paste_code, if (item.sensitive) CLIP_MASK else info.value)) {
                 onAction(KeyAction.PasteClip(info.value))
                 onDismiss()
             }
@@ -584,6 +648,7 @@ private fun previewClips(now: Long) = listOf(
     ClipItem(5, "Doğrulama kodunuz 482913. Kimseyle paylaşmayın.", now - 60_000),
     ClipItem(6, "Çarşamba akşamı uygunum", now - 3_000_000),
     ClipItem(7, "+90 532 123 45 67", now - 5_000_000),
+    ClipItem(8, "Hunter2!xyz", now - 10_000, sensitive = true),
 )
 
 @Preview(widthDp = 390, heightDp = 216)

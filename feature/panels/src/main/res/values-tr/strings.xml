@@ -34,6 +34,7 @@
 
     <string name="panel_emoji_search">Emoji ara</string>
     <string name="panel_emoji_search_close">Aramayı kapat</string>
+    <string name="panel_emoji_search_clear">Aramayı temizle</string>
     <string name="panel_emoji_no_results">Emoji bulunamadı</string>
     <string name="panel_emoji_loading">Emojiler yükleniyor…</string>
     <string name="panel_emoji_abc">ABC</string>
@@ -68,6 +69,9 @@
     <string name="panel_clip_paste">Yapıştır</string>
     <string name="panel_clip_delete">Sil</string>
     <string name="panel_clip_paste_code">Kodu yapıştır: %1$s</string>
+    <string name="panel_clip_reveal">Göster</string>
+    <string name="panel_clip_hide">Gizle</string>
+    <string name="panel_clip_hidden">Gizli kopya (şifre ya da kod)</string>
     <string name="panel_clip_now">şimdi</string>
     <string name="panel_clip_minutes">%1$d dk</string>
     <string name="panel_clip_hours">%1$d sa</string>
@@ -96,6 +100,7 @@
     <string name="panel_lang_en">English</string>
     <string name="panel_lang_layout_q">Q klavye</string>
     <string name="panel_lang_layout_f">F klavye</string>
+    <string name="panel_lang_layout_en_q">İngilizce Q</string>
     <string name="panel_lang_layout_qwerty">QWERTY</string>
     <string name="panel_lang_settings">Dil ayarları</string>
     <string name="panel_lang_other_ime">Diğer klavyeler</string>

@@ -24,6 +24,28 @@ interface SuggestionEngine {
     /** Correction to apply on space, or null to keep [word]. / Boşlukta uygulanacak düzeltme ya da null. */
     fun autoCorrect(language: Language, word: String, previousWord: String?): String?
 
+    /**
+     * Like [suggest], but blends the dictionaries of every language in [languages] (Gboard-style multilingual typing):
+     * an exact word of any of them is kept, and [primary] gets a mild prior. Engines without multilingual support
+     * fall back to [primary] alone.
+     * [suggest] gibi, ama [languages] içindeki her dilin sözlüğünü harmanlar (Gboard tarzı çok dilli yazım): herhangi
+     * birinin tam kelimesi korunur, [primary] hafif bir önsel alır. Çok dil desteği olmayan motor yalnız [primary]'ye döner.
+     */
+    fun suggestMulti(
+        languages: List<Language>,
+        primary: Language,
+        prefix: String,
+        previousWord: String?,
+        limit: Int = 3,
+    ): List<Suggestion> = suggest(primary, prefix, previousWord, limit)
+
+    /**
+     * Multilingual [autoCorrect]: a word that is valid in any of [languages] is never corrected into another language.
+     * Çok dilli [autoCorrect]: [languages]'ten herhangi birinde geçerli kelime başka bir dile düzeltilmez.
+     */
+    fun autoCorrectMulti(languages: List<Language>, primary: Language, word: String, previousWord: String?): String? =
+        autoCorrect(primary, word, previousWord)
+
     /** Ranked words for a glide path. / Kaydırma izi için sıralı kelimeler. */
     fun decodeGlide(
         language: Language,

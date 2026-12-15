@@ -652,11 +652,19 @@ internal class ImeController(
             return
         }
         val language = settings.activeLanguage
+        // Every enabled language is blended (Gboard-like): Turkish typing with English words mixed in.
+        // Etkin tüm diller harmanlanır (Gboard gibi): arada İngilizce kelime geçen Türkçe yazı.
+        val languages = (listOf(language) + settings.languages).distinct()
         val previous = previousWordForContext()
         val shift = _state.value.shift
         suggestJob = scope.launch {
             val list = withContext(engineDispatcher) {
-                if (!engine.isLoaded(language)) emptyList() else engine.suggest(language, prefix, previous, 3)
+                val loaded = languages.filter { engine.isLoaded(it) }
+                when {
+                    language !in loaded -> emptyList()
+                    loaded.size == 1 -> engine.suggest(language, prefix, previous, 3)
+                    else -> engine.suggestMulti(loaded, language, prefix, previous, 3)
+                }
             }
             if (prefix != composing.toString()) return@launch
             val cased = if (prefix.isEmpty() && shift != ShiftState.OFF) {

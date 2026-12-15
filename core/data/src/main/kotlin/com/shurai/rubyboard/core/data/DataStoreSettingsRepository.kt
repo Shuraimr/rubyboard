@@ -58,6 +58,8 @@ internal object SettingsKeys {
     val doubleSpacePeriod = booleanPreferencesKey("double_space_period")
     val keyPopup = booleanPreferencesKey("key_popup")
     val longPressDelayMs = intPreferencesKey("long_press_delay_ms")
+    val keyHints = booleanPreferencesKey("key_hints")
+    val swipeUpHint = booleanPreferencesKey("swipe_up_hint")
     val showEmojiKey = booleanPreferencesKey("show_emoji_key")
     val themeMode = stringPreferencesKey("theme_mode")
     val dynamicColor = booleanPreferencesKey("dynamic_color")
@@ -153,6 +155,8 @@ internal fun Preferences.toSettings(): KeyboardSettings {
         doubleSpacePeriod = this[k.doubleSpacePeriod] ?: d.doubleSpacePeriod,
         keyPopup = this[k.keyPopup] ?: d.keyPopup,
         longPressDelayMs = this[k.longPressDelayMs] ?: d.longPressDelayMs,
+        keyHints = this[k.keyHints] ?: d.keyHints,
+        swipeUpHint = this[k.swipeUpHint] ?: d.swipeUpHint,
         showEmojiKey = this[k.showEmojiKey] ?: d.showEmojiKey,
         themeMode = enumOr<ThemeMode>(this[k.themeMode], d.themeMode),
         dynamicColor = this[k.dynamicColor] ?: d.dynamicColor,
@@ -201,6 +205,8 @@ internal fun MutablePreferences.write(s: KeyboardSettings) {
     this[k.doubleSpacePeriod] = s.doubleSpacePeriod
     this[k.keyPopup] = s.keyPopup
     this[k.longPressDelayMs] = s.longPressDelayMs
+    this[k.keyHints] = s.keyHints
+    this[k.swipeUpHint] = s.swipeUpHint
     this[k.showEmojiKey] = s.showEmojiKey
     this[k.themeMode] = s.themeMode.name
     this[k.dynamicColor] = s.dynamicColor

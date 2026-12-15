@@ -1,7 +1,9 @@
-// Strip animation keys, new-clip dot, OTP grouping, surface opacity. / Şerit animasyon anahtarı, yeni kopya noktası,
+// Strip animation keys, new-clip dot, OTP grouping, surface opacity, search X, clip masking. / Şerit animasyon anahtarı, yeni kopya noktası,
 // OTP gruplama, yüzey opaklığı.
 package com.shurai.rubyboard.feature.panels
 
+import com.shurai.rubyboard.core.model.ClipItem
+import com.shurai.rubyboard.core.model.KeyAction
 import com.shurai.rubyboard.core.model.KeyboardBackground
 import com.shurai.rubyboard.core.model.KeyboardSettings
 import com.shurai.rubyboard.core.model.Panel
@@ -76,5 +78,30 @@ class StripLogicTest {
     @Test fun centreFirstPutsBestInMiddle() {
         assertEquals(listOf("b", "a", "c"), centreFirst(listOf("a", "b", "c")))
         assertEquals(listOf(null, "a", null), centreFirst(listOf("a")))
+    }
+
+    @Test fun stripSurfaceSolidOnThemeTranslucentButReadableOnImage() {
+        assertEquals(1f, stripSurfaceAlpha(null), 0f)
+        assertEquals(1f, stripSurfaceAlpha(KeyboardSettings(keyOpacityPercent = 40)), 0f)
+        val img = { p: Int -> stripSurfaceAlpha(KeyboardSettings(background = KeyboardBackground.IMAGE, keyOpacityPercent = p)) }
+        assertEquals(STRIP_MIN_IMAGE_ALPHA, img(40), 1e-6f)
+        assertEquals(0.85f, img(85), 1e-6f)
+        // Never fully opaque over a picture. / Resmin üstünde hiç tam opak değil.
+        assertEquals(STRIP_MAX_IMAGE_ALPHA, img(100), 1e-6f)
+    }
+
+    @Test fun searchXClearsFirstThenCloses() {
+        assertEquals(KeyAction.StartEmojiSearch, emojiSearchClearAction("kalp"))
+        assertEquals(KeyAction.StartEmojiSearch, emojiSearchClearAction(" "))
+        assertEquals(KeyAction.StopEmojiSearch, emojiSearchClearAction(""))
+    }
+
+    @Test fun onlySensitiveUnrevealedClipsAreMasked() {
+        val normal = ClipItem(1, "a", 0)
+        val secret = ClipItem(2, "hunter2", 0, sensitive = true)
+        assertFalse(isMasked(normal, revealed = false))
+        assertTrue(isMasked(secret, revealed = false))
+        assertFalse(isMasked(secret, revealed = true))
+        assertFalse(CLIP_MASK.contains("h"))
     }
 }

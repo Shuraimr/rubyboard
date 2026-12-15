@@ -74,6 +74,19 @@ class ClipboardWatcherTest {
         assertTrue(!f.exists() || !f.readText().contains("s3cret!"))
     }
 
+    @Test fun markedAndGuessedClipsAreFlaggedSensitive() {
+        watcher.start()
+        copy("s3cret!", sensitive = true)
+        waitUntil { runBlocking { repo.items.first().any { it.text == "s3cret!" && it.sensitive } } }
+        // Unmarked one-time code: guessed. / İşaretsiz tek kullanımlık kod: tahmin edilir.
+        copy("482913")
+        waitUntil { runBlocking { repo.items.first().any { it.text == "482913" && it.sensitive } } }
+        copy("hello world")
+        waitUntil { runBlocking { repo.items.first().any { it.text == "hello world" && !it.sensitive } } }
+        val f = File(tmp.root, "clipboard.json")
+        assertTrue(!f.readText().contains("482913"))
+    }
+
     @Test fun incognitoAndDisabledHistorySkipStorage() {
         incognito = true
         watcher.start()

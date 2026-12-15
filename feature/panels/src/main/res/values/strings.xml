@@ -39,6 +39,7 @@
     <!-- Emoji -->
     <string name="panel_emoji_search">Search emoji</string>
     <string name="panel_emoji_search_close">Close search</string>
+    <string name="panel_emoji_search_clear">Clear search</string>
     <string name="panel_emoji_no_results">No emoji found</string>
     <string name="panel_emoji_loading">Loading emoji…</string>
     <string name="panel_emoji_abc">ABC</string>
@@ -74,6 +75,9 @@
     <string name="panel_clip_paste">Paste</string>
     <string name="panel_clip_delete">Delete</string>
     <string name="panel_clip_paste_code">Paste code %1$s</string>
+    <string name="panel_clip_reveal">Show</string>
+    <string name="panel_clip_hide">Hide</string>
+    <string name="panel_clip_hidden">Hidden clip (password or code)</string>
     <string name="panel_clip_now">now</string>
     <string name="panel_clip_minutes">%1$d min</string>
     <string name="panel_clip_hours">%1$d h</string>
@@ -104,6 +108,7 @@
     <string name="panel_lang_en">English</string>
     <string name="panel_lang_layout_q">Q keyboard</string>
     <string name="panel_lang_layout_f">F keyboard</string>
+    <string name="panel_lang_layout_en_q">English QWERTY</string>
     <string name="panel_lang_layout_qwerty">QWERTY</string>
     <string name="panel_lang_settings">Language settings</string>
     <string name="panel_lang_other_ime">Other keyboards</string>

@@ -34,7 +34,12 @@ class FileClipboardRepository(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ClipboardRepository {
 
-    /** One history row; [sensitive] rows are never written to disk. / Bir geçmiş satırı; hassas satırlar diske yazılmaz. */
+    /**
+     * One history row; [sensitive] rows are memory-only and expire (never written to disk). item.sensitive is the
+     * separate "show masked" flag: it survives pinning and is persisted, so a pinned password stays hidden.
+     * Bir geçmiş satırı; [sensitive] satırlar yalnız bellekte yaşar ve süresi dolar (diske yazılmaz). item.sensitive
+     * ayrı "maskeli göster" bayrağıdır: sabitlemeden sonra da kalır ve kaydedilir; sabitlenen şifre gizli kalır.
+     */
     private data class Entry(val item: ClipItem, val sensitive: Boolean)
 
     private val mutex = Mutex()
@@ -62,9 +67,10 @@ class FileClipboardRepository(
                 // Same text again: move to top, keep id and pin; once stored normally it stays stored.
                 // Aynı metin yine: en üste taşı, kimlik ve sabitleme kalsın; normal kaydedildiyse öyle kalır.
                 val old = list.removeAt(index)
-                list.add(0, Entry(old.item.copy(timeMs = now), old.sensitive && sensitive))
+                // Seen as sensitive once → stays masked. / Bir kez hassas görüldüyse maskeli kalır.
+                list.add(0, Entry(old.item.copy(timeMs = now, sensitive = old.item.sensitive || sensitive), old.sensitive && sensitive))
             } else {
-                list.add(0, Entry(ClipItem(id = nextId++, text = capped, timeMs = now), sensitive))
+                list.add(0, Entry(ClipItem(id = nextId++, text = capped, timeMs = now, sensitive = sensitive), sensitive))
             }
         }
         if (sensitive) {
@@ -139,7 +145,13 @@ class FileClipboardRepository(
                         val text = o.optString("text")
                         if (text.isBlank()) continue
                         read += Entry(
-                            ClipItem(o.getLong("id"), capText(text), o.optLong("time"), o.optBoolean("pinned")),
+                            ClipItem(
+                                o.getLong("id"),
+                                capText(text),
+                                o.optLong("time"),
+                                o.optBoolean("pinned"),
+                                sensitive = o.optBoolean("sensitive"),
+                            ),
                             sensitive = false,
                         )
                     }
@@ -162,7 +174,8 @@ class FileClipboardRepository(
                     .put("id", item.id)
                     .put("text", item.text)
                     .put("time", item.timeMs)
-                    .put("pinned", item.pinned),
+                    .put("pinned", item.pinned)
+                    .put("sensitive", item.sensitive),
             )
         }
         val root = JSONObject().put("version", FORMAT_VERSION).put("nextId", nextId).put("items", arr)

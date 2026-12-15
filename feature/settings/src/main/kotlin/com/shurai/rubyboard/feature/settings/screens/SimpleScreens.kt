@@ -39,7 +39,13 @@ internal fun LanguagesScreen(controller: SettingsController, onBack: () -> Unit)
                     row {
                         val enabled = l in s.languages
                         val layout = when (l) {
-                            Language.TR -> stringResource(if (s.turkishLayout == TurkishLayout.F) R.string.set_layout_f_short else R.string.set_layout_q_short)
+                            Language.TR -> stringResource(
+                                when (s.turkishLayout) {
+                                    TurkishLayout.Q -> R.string.set_layout_q_short
+                                    TurkishLayout.F -> R.string.set_layout_f_short
+                                    TurkishLayout.EN_Q -> R.string.set_layout_en_q_short
+                                },
+                            )
                             Language.EN -> stringResource(R.string.set_layout_qwerty)
                         }
                         // The last enabled language cannot be switched off. / Son etkin dil kapatılamaz.
@@ -91,6 +97,15 @@ internal fun LanguagesScreen(controller: SettingsController, onBack: () -> Unit)
                             icon = SettingsIcons.Keyboard,
                             selected = s.turkishLayout == TurkishLayout.F,
                             onClick = { controller.set { it.copy(turkishLayout = TurkishLayout.F) } },
+                        )
+                    }
+                    row {
+                        RadioRow(
+                            title = stringResource(R.string.set_layout_tr_en_q),
+                            summary = "qwertyuiop · c→ç g→ğ i→ı o→ö s→ş u→ü",
+                            icon = SettingsIcons.Keyboard,
+                            selected = s.turkishLayout == TurkishLayout.EN_Q,
+                            onClick = { controller.set { it.copy(turkishLayout = TurkishLayout.EN_Q) } },
                         )
                     }
                 }
@@ -148,6 +163,12 @@ internal fun PreferencesScreen(controller: SettingsController, onBack: () -> Uni
                         RubyIcons.TouchApp, stringResource(R.string.set_key_popup_summary),
                     )
                 }
+                row {
+                    SwitchRow(
+                        stringResource(R.string.set_key_hints), s.keyHints, { v -> controller.set { it.copy(keyHints = v) } },
+                        SettingsIcons.Tag, stringResource(R.string.set_key_hints_summary),
+                    )
+                }
             }
         }
         item { GroupHeader(stringResource(R.string.set_prefs_typing_header)) }
@@ -181,6 +202,19 @@ internal fun PreferencesScreen(controller: SettingsController, onBack: () -> Uni
                 valueLabel = { stringResourceMs(it.roundToInt()) },
                 onCommit = { v -> controller.set { it.copy(longPressDelayMs = SettingsRules.snapLongPress(v.roundToInt())) } },
             )
+        }
+        item {
+            GroupCard {
+                row {
+                    // Without hints there is nothing in the corner to swipe to. / İpucu yoksa köşede kaydırılacak bir şey yok.
+                    SwitchRow(
+                        stringResource(R.string.set_swipe_up_hint), s.swipeUpHint,
+                        { v -> controller.set { it.copy(swipeUpHint = v) } },
+                        SettingsIcons.Gesture, stringResource(R.string.set_swipe_up_hint_summary),
+                        enabled = s.keyHints,
+                    )
+                }
+            }
         }
     }
 }

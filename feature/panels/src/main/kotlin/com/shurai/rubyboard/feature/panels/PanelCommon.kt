@@ -89,10 +89,14 @@ internal fun Color.asSurface(): Color {
 // ---------------------------------------------------------------- Icon button / Simge düğmesi
 
 /**
- * 40 dp round icon button of the strip with a 22 dp icon. [selected] fills it with ton; pressing shows a
- * soft fill and a slight shrink. [badge] draws a small vurgu dot (e.g. a new clip).
- * Şeridin 22 dp simgeli 40 dp yuvarlak düğmesi. [selected] ton ile doldurur; basınca yumuşak dolgu ve hafif
- * küçülme. [badge] küçük bir vurgu noktası çizer (ör. yeni kopya).
+ * Strip icon button: 48 dp touch target, 40 dp round indicator, 24 dp icon in full on-surface (yazi).
+ * [selected] fills the indicator with ton; pressing shows a clear on-surface fill and a slight shrink.
+ * [badge] draws a small vurgu dot (e.g. a new clip). Why full yazi: the strip read as faded ("silik");
+ * the strongest text token keeps contrast on every scheme and over image backgrounds.
+ * Şerit simge düğmesi: 48 dp dokunma alanı, 40 dp yuvarlak gösterge, tam yazi renginde 24 dp simge.
+ * [selected] göstergeyi ton ile doldurur; basınca belirgin yazi dolgusu ve hafif küçülme. [badge] küçük bir
+ * vurgu noktası çizer (ör. yeni kopya). Neden tam yazi: şerit silik görünüyordu;
+ * en güçlü yazı token'ı her şemada ve resimli arka planda kontrastı korur.
  */
 @Composable
 internal fun StripIconButton(
@@ -102,8 +106,8 @@ internal fun StripIconButton(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
-    size: Dp = 40.dp,
-    iconSize: Dp = 22.dp,
+    size: Dp = 48.dp,
+    iconSize: Dp = 24.dp,
     badge: Boolean = false,
 ) {
     val colors = RubyTheme.colors
@@ -112,23 +116,26 @@ internal fun StripIconButton(
     val bg by animateColorAsState(
         targetValue = when {
             selected -> colors.ton.asSurface()
-            pressed -> colors.yazi.copy(alpha = 0.10f)
+            pressed -> colors.yazi.copy(alpha = 0.14f)
             else -> colors.yazi.copy(alpha = 0f)
         },
         animationSpec = fadeSpec(MotionMs.FAST),
         label = "stripButtonBg",
     )
     val tint by animateColorAsState(
-        targetValue = if (selected) colors.tonUstu else colors.yazi,
+        targetValue = when {
+            selected -> colors.tonUstu
+            else -> colors.yazi
+        },
         animationSpec = fadeSpec(MotionMs.SHORT),
         label = "stripButtonTint",
     )
+    // Indicator is a little smaller than the touch target, so neighbouring pressed states never touch.
+    // Gösterge dokunma alanından biraz küçük; yan yana basış durumları birbirine değmez.
+    val indicator = if (size > 40.dp) 40.dp else size
     Box(
         modifier = modifier
             .size(size)
-            .pressScale(pressed, 0.92f)
-            .clip(RubyTheme.corners.pill)
-            .background(bg)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -138,28 +145,61 @@ internal fun StripIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
-            modifier = Modifier.size(iconSize),
-        )
-        val dot by animateFloatAsState(if (badge) 1f else 0f, moveSpec(), label = "badge")
-        if (dot > 0f) {
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .offset(x = iconSize / 2, y = -iconSize / 2)
-                    .size(7.dp)
-                    .graphicsLayer {
-                        scaleX = dot
-                        scaleY = dot
-                        alpha = dot.coerceIn(0f, 1f)
-                    }
-                    .background(colors.vurgu, CircleShape),
+        Box(
+            Modifier
+                .size(indicator)
+                .pressScale(pressed, 0.92f)
+                .clip(RubyTheme.corners.pill)
+                .background(bg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                modifier = Modifier.size(iconSize),
             )
+            val dot by animateFloatAsState(if (badge) 1f else 0f, moveSpec(), label = "badge")
+            if (dot > 0f) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .offset(x = iconSize / 2, y = -iconSize / 2)
+                        .size(8.dp)
+                        .graphicsLayer {
+                            scaleX = dot
+                            scaleY = dot
+                            alpha = dot.coerceIn(0f, 1f)
+                        }
+                        .background(colors.vurgu, CircleShape),
+                )
+            }
         }
     }
+}
+
+// ---------------------------------------------------------------- Strip surface / Şerit yüzeyi
+
+/**
+ * Background of the strip bars: yuzey2, one tonal step above the key area (yuzey1), with a kenar hairline at
+ * the bottom so the bar reads as its own row. Over an image background it is a translucent yuzey2
+ * ([stripSurfaceAlpha]) so text stays readable while the picture still shows.
+ * Şerit çubuklarının zemini: tuş alanından (yuzey1) bir ton yukarıda yuzey2, altta kenar ince çizgisi; çubuk
+ * kendi satırı gibi okunur. Resimli arka planda yarı saydam yuzey2 ([stripSurfaceAlpha]): yazı okunur, resim
+ * yine görünür.
+ */
+@Composable
+internal fun Modifier.stripSurface(settings: KeyboardSettings?): Modifier {
+    val colors = RubyTheme.colors
+    val fill = colors.yuzey2.copy(alpha = colors.yuzey2.alpha * stripSurfaceAlpha(settings))
+    val line = colors.kenar
+    return this
+        .background(fill)
+        .drawWithContent {
+            drawContent()
+            val h = 1.dp.toPx()
+            drawRect(line, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+        }
 }
 
 // ---------------------------------------------------------------- Repeating press / Yinelenen basış

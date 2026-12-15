@@ -58,6 +58,7 @@ class SettingsRepositoryTest {
             colorScheme = ColorSchemeId.LAVANTA, font = KeyboardFont.MAPLE_MONO, labelScalePercent = 120,
             background = KeyboardBackground.IMAGE, backgroundImagePath = "/data/user/0/x/files/bg/a.jpg",
             backgroundDimPercent = 60, keyOpacityPercent = 50, animations = false, adaptiveHitbox = true,
+            keyHints = false, swipeUpHint = false,
         )
         val ds = store()
         DataStoreSettingsRepository(ds).update { custom }
@@ -142,6 +143,24 @@ class SettingsRepositoryTest {
         assertEquals(40, s.keyOpacityPercent)
         assertEquals(false, s.adaptiveHitbox)
         assertEquals(true, s.animations)
+    }
+
+    @Test fun englishQwertyForTurkishRoundTrips() = runBlocking {
+        val ds = store()
+        DataStoreSettingsRepository(ds).update { it.copy(turkishLayout = TurkishLayout.EN_Q) }
+        assertEquals("EN_Q", ds.data.first()[SettingsKeys.turkishLayout])
+        assertEquals(TurkishLayout.EN_Q, DataStoreSettingsRepository(ds).settings.first().turkishLayout)
+    }
+
+    @Test fun unknownTurkishLayoutFallsBackToQ() = runBlocking {
+        val ds = store()
+        // A value written by a newer or older build must not crash the keyboard.
+        // Daha yeni ya da eski sürümün yazdığı değer klavyeyi çökertmemeli.
+        ds.edit { it[SettingsKeys.turkishLayout] = "DVORAK" }
+        val s = DataStoreSettingsRepository(ds).settings.first()
+        assertEquals(TurkishLayout.Q, s.turkishLayout)
+        assertEquals(true, s.keyHints)
+        assertEquals(true, s.swipeUpHint)
     }
 
     @Test fun updateIsAtomicAcrossConcurrentWriters() = runBlocking {

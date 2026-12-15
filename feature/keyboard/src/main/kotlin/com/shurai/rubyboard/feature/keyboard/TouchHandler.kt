@@ -53,6 +53,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
         var anchorX = 0f
         var emitted = 0
         var words = 0
+        /** Swiped up far enough to type the key's hint on release. / Bırakınca ipucunu yazacak kadar yukarı kaydı. */
+        var swipeUp = false
     }
 
     private fun dp(v: Float) = v * density
@@ -309,10 +311,20 @@ internal class TouchHandler(private val overlay: OverlayState) {
             }
             KeyKind.CHAR -> {
                 val distance = hypot(dx, y - touch.startY)
-                if (glideEnabled && key.glideChar != null && distance > g.unitKeyWidth * GLIDE_START_KEYS) {
+                updateSwipeUp(touch, g, key, dx, touch.startY - y)
+                // After a swipe up, glide starts only once the finger crosses onto another key, so a short flick
+                // up (which leaves the top row upward and still hits the same key) never becomes a glide.
+                // Yukarı kaydırmadan sonra glide yalnız parmak başka bir tuşa geçince başlar; kısa yukarı fiske
+                // (üst satırdan yukarı çıkar, yine aynı tuşa düşer) asla glide olmaz.
+                if (glideEnabled && key.glideChar != null && distance > g.unitKeyWidth * GLIDE_START_KEYS &&
+                    (!touch.swipeUp || g.hitTest(x, y) != touch.key)
+                ) {
+                    touch.swipeUp = false
                     startGlide(touch, x, y, t)
                     return
                 }
+                // A swipe up stays on its key. / Yukarı kaydırma tuşunda kalır.
+                if (touch.swipeUp) return
                 // A small wobble must not undo the adaptive choice. / Küçük titreme uyarlanır seçimi bozmamalı.
                 if (touch.key != touch.baseKey && distance < dp(ADAPTIVE_SLOP_DP)) return
                 // Without glide the finger may slide to correct the key before release.
@@ -328,6 +340,28 @@ internal class TouchHandler(private val overlay: OverlayState) {
                 }
             }
             else -> Unit
+        }
+    }
+
+    /**
+     * Swipe up types the corner hint at once (Gboard-like): mostly vertical, at least [SWIPE_UP_KEYS] of the
+     * key's height. Sliding back down undoes it, so the plain letter or the long-press is still reachable.
+     * Yukarı kaydırma köşe ipucunu hemen yazar (Gboard gibi): çoğunlukla dikey, en az tuş yüksekliğinin
+     * [SWIPE_UP_KEYS] katı. Geri aşağı kaydırmak bunu geri alır; düz harf ya da uzun basma yine erişilebilir.
+     */
+    private fun updateSwipeUp(touch: Touch, g: KeyGeometry, key: KeyDef, dx: Float, up: Float) {
+        if (!settings.swipeUpHint || key.hint == null) return
+        val threshold = g.height(touch.key) * SWIPE_UP_KEYS
+        if (!touch.swipeUp && up > threshold && up > abs(dx) * SWIPE_UP_RATIO) {
+            touch.swipeUp = true
+            touch.job?.cancel()
+            // The letter bubble goes away: release will not type that letter. / Harf balonu kalkar: bırakış o harfi yazmaz.
+            if (overlay.preview.intValue == touch.key) overlay.preview.intValue = -1
+            emit(KeyAction.KeyDownFeedback)
+        } else if (touch.swipeUp && up < threshold / 2f) {
+            touch.swipeUp = false
+            showPreview(touch.key, key)
+            if (key.popup != null) startLongPress(touch)
         }
     }
 
@@ -396,7 +430,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
         val key = g.keys.getOrNull(touch.key) ?: return
         overlay.setPressed(touch.key, false)
         if (overlay.preview.intValue == touch.key) overlay.preview.intValue = -1
-        tapAction(key)?.let(emit)
+        val hint = key.hint
+        if (touch.swipeUp && hint != null) emit(KeyAction.Text(hint)) else tapAction(key)?.let(emit)
     }
 
     fun tapAction(key: KeyDef): KeyAction? = when (key.kind) {
@@ -418,6 +453,12 @@ internal class TouchHandler(private val overlay: OverlayState) {
 
         /** Movement before a slide may override the adaptive key. / Kaymanın uyarlanır tuşu geçersiz kılabileceği mesafe. */
         const val ADAPTIVE_SLOP_DP = 10f
+
+        /** Upward travel (in key heights) that arms swipe-up-for-hint. / Yukarı-ipucunu kuran yukarı yol (tuş boyu). */
+        const val SWIPE_UP_KEYS = 0.4f
+
+        /** Swipe up must be this much more vertical than horizontal. / Yukarı kaydırma bu kat daha dikey olmalı. */
+        const val SWIPE_UP_RATIO = 1.5f
     }
 }
 

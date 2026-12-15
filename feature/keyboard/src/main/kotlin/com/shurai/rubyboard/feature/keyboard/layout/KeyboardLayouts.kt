@@ -20,7 +20,27 @@ data class LayoutParams(
     val numberRow: Boolean = false,
     val emojiKey: Boolean = true,
     val languageKey: Boolean = false,
-)
+    /**
+     * Turkish is one of the user's languages. On the English layout this puts ç ğ ı ö ş ü first on long-press
+     * and in the corner hints, because Turkish users who type on English QWERTY reach them that way.
+     * Türkçe kullanıcının dillerinden biri. İngilizce düzende ç ğ ı ö ş ü'yü uzun basmada ve köşe ipucunda öne
+     * alır; İngilizce QWERTY ile Türkçe yazanlar onlara böyle ulaşır.
+     */
+    val turkishEnabled: Boolean = false,
+    /** Corner hints drawn and offered first on long-press. / Köşe ipuçları çizilir ve uzun basmada önce sunulur. */
+    val hints: Boolean = true,
+) {
+    /** English QWERTY letters (EN, or Turkish with [TurkishLayout.EN_Q]). / İngilizce QWERTY harfleri. */
+    val englishLetters: Boolean
+        get() = language == Language.EN || turkishLayout == TurkishLayout.EN_Q
+
+    /** English letters with Turkish letters on long-press. / Uzun basmada Türkçe harfli İngilizce harfler. */
+    val turkishOnLongPress: Boolean
+        get() = when (language) {
+            Language.TR -> turkishLayout == TurkishLayout.EN_Q
+            Language.EN -> turkishEnabled
+        }
+}
 
 object KeyboardLayouts {
     private val TR_LOCALE: Locale = Locale.forLanguageTag("tr-TR")
@@ -56,7 +76,7 @@ object KeyboardLayouts {
     private fun letters(p: LayoutParams): KeyLayout {
         val turkishF = p.language == Language.TR && p.turkishLayout == TurkishLayout.F
         val rows = when {
-            p.language == Language.EN -> EN
+            p.englishLetters -> EN
             turkishF -> TR_F
             else -> TR_Q
         }
@@ -99,13 +119,30 @@ object KeyboardLayouts {
         if (!c.isLetter()) return charKey(c.toString(), p, hint)
         val lower = c.toString()
         val shown = if (p.upper) upper(lower, p.language) else lower
+        // On English letters with Turkish on long-press, c g i o s u show and offer their Turkish letter
+        // first: it replaces the digit/symbol as the corner hint and is the popup's default cell, so
+        // long-press + release (or swipe up) types it with no slide.
+        // Uzun basmada Türkçeli İngilizce harflerde c g i o s u Türkçe harfini önce gösterir ve sunar: köşe
+        // ipucunda rakam/sembolün yerini alır ve açılırın varsayılan hücresidir; uzun basıp bırakmak (ya da
+        // yukarı kaydırmak) kaydırmadan onu yazar.
+        val turkish = if (p.turkishOnLongPress) Popups.TURKISH_ON[c] else null
+        val shownTurkish = turkish?.let { if (p.upper) upper(it.toString(), p.language) else it.toString() }
+        val mainHint = shownTurkish ?: hint
         return KeyDef(
             kind = KeyKind.CHAR,
             style = KeyStyle.LETTER,
             label = shown,
             text = shown,
-            hint = hint,
-            popup = Popups.forLetter(c, hint, p.language, p.upper),
+            hint = mainHint?.takeIf { p.hints },
+            popup = Popups.forLetter(
+                c = c,
+                // Hidden hints stay reachable on long-press. / Gizli ipuçları uzun basmada erişilebilir kalır.
+                hint = hint,
+                language = if (p.turkishOnLongPress) Language.TR else p.language,
+                upper = p.upper,
+                first = shownTurkish,
+                casing = p.language,
+            ),
             glideChar = c,
         )
     }
@@ -115,7 +152,7 @@ object KeyboardLayouts {
         style = KeyStyle.LETTER,
         label = text,
         text = text,
-        hint = hint,
+        hint = hint?.takeIf { p.hints },
         popup = Popups.forSymbol(text, p.page),
         weight = weight,
     )

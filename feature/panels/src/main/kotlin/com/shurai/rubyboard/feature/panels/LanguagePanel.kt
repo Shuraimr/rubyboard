@@ -128,7 +128,11 @@ private fun languageName(lang: Language): Int = when (lang) {
 }
 
 private fun layoutName(lang: Language, turkish: TurkishLayout): Int = when (lang) {
-    Language.TR -> if (turkish == TurkishLayout.F) R.string.panel_lang_layout_f else R.string.panel_lang_layout_q
+    Language.TR -> when (turkish) {
+        TurkishLayout.F -> R.string.panel_lang_layout_f
+        TurkishLayout.EN_Q -> R.string.panel_lang_layout_en_q
+        TurkishLayout.Q -> R.string.panel_lang_layout_q
+    }
     Language.EN -> R.string.panel_lang_layout_qwerty
 }
 

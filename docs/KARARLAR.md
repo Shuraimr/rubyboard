@@ -24,6 +24,8 @@
   - Bileşenler: Tuş `227:37` (Harf, Harf basılı, Harf simge, İşlev, İşlev metin, İşlev etkin, İşlev etkin metin, Giriş, Boşluk), Klavye · tuş alanı `228:2261` (TR-Q, büyük, Caps, sayı satırı, TR-F, EN, Semboller 1–2, Sayı, Telefon, E-posta, URL, TR-Q dar), Şerit `229:1415` (Araç çubuğu, Öneriler, Gizli mod, Pano önerisi, Panel), Alt çubuk `229:1416`, Tuş önizleme balonu `229:1422`, Uzun basma harf `229:1424` / noktalama `229:1439`, Glide kelime balonu `229:1485`.
   - K0 bilgi mimarisi ve kurallar `241:14855`. Ekranlar `230:5240`: K01–K29 klavye durumları, A01–A12 ayarlar, açık tema kopyaları K01L–K29L, A01L–A12L.
 - Renk eşlemesi: tuş `yuzey-3`, işlev tuşu ve açılırlar `ton`/`ton-ustu`, giriş ve etkin tuş `vurgu`/`vurgu-ustu`, klavye zemini `yuzey-1`. Gölge ve gradyan yok.
+- Tur 3 (kullanıcı isteği "buttonları daha iyi tasarla"): işlev tuşları harf tuşundan bir nötr ton adım ayrı (iki token karışımı), giriş ve tek seferlik shift `ton`/`ton-ustu`, caps lock `vurgu`. Her tuşta 1 dp alt kenar (derinlik; gölge değil). Üst şerit `yuzey-2` + alt `kenar` çizgisi, simgeler tam `yazi`.
+- Türkçe "İngilizce Q" düzeni (`EN_Q`): 10 sütun QWERTY, c g i o s u köşe ipucu ve uzun basma varsayılanı ç ğ ı ö ş ü; yukarı kaydırma ipucunu yazar. Öneriler etkin tüm dilleri harmanlar.
 - Boşluğu yana kaydırmak imleci taşır; dil boşluğa uzun basınca açılan listeden değişir (isteğe bağlı küre tuşu).
 - Not: sayfa 30'daki Kaydırıcı kartının izi (`207:156` › iz) otomatik yerleşime çevrildi; görünüm aynı. Değer gösteren kaydırıcılar ekranlarda ayrılmış (detach) durumda, çünkü örnekte iz genişliği değiştirilemiyor.
 

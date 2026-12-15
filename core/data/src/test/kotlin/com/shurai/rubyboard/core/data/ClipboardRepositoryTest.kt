@@ -131,6 +131,27 @@ class ClipboardRepositoryTest {
         assertTrue(file.readText().contains("otp 1234"))
     }
 
+    @Test fun sensitiveFlagIsExposedAndSurvivesPinAndReload() = runBlocking {
+        val r = repo()
+        r.add("normal")
+        r.add("hunter2", sensitive = true)
+        val items = r.items.first()
+        assertTrue(items.first { it.text == "hunter2" }.sensitive)
+        assertFalse(items.first { it.text == "normal" }.sensitive)
+        r.setPinned(items.first { it.text == "hunter2" }.id, true)
+        // Pinned → stored, but still masked after a restart. / Sabitlendi → saklanır ama yeniden başlayınca da maskeli.
+        val reloaded = repo().items.first().first { it.text == "hunter2" }
+        assertTrue(reloaded.pinned)
+        assertTrue(reloaded.sensitive)
+    }
+
+    @Test fun normalCopyOfSensitiveTextStaysMasked() = runBlocking {
+        val r = repo()
+        r.add("hunter2", sensitive = true)
+        r.add("hunter2")
+        assertTrue(r.items.first().single().sensitive)
+    }
+
     @Test fun corruptFileStartsEmptyAndIsKeptAside() = runBlocking {
         file.writeText("{not json")
         val r = repo()

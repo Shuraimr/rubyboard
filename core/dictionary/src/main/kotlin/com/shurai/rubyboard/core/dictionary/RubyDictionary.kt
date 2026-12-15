@@ -40,11 +40,35 @@ class RubyDictionary : SuggestionEngine {
     private class Loaded(val list: WordList) {
         val sink = CandidateSink(list.size)
         val nextChar = NextCharIndex(list)
+        /** ln(total corpus count): turns log counts into log probabilities comparable across languages. */
+        val logTotal = ln(list.counts.sumOf { it.toDouble() } + 1.0).toFloat()
     }
 
     private val charMass = CharMass()
 
-    private class Cand(val word: String, val score: Float, val full: Boolean, val fullCost: Float)
+    /**
+     * One scored candidate. [foldMatch]: the word equals the typed text up to diacritics and apostrophes
+     * ("cok" → "çok", "istanbulda" → "istanbul'da"), the commonest "error" when typing Turkish on an English layout.
+     * Puanlı aday. [foldMatch]: kelime yazılanla şapka ve kesme dışında aynı; İngilizce düzende Türkçe yazarken en sık "hata".
+     */
+    private class Cand(
+        val word: String,
+        val score: Float,
+        val full: Boolean,
+        val fullCost: Float,
+        val lang: Language,
+        val foldMatch: Boolean,
+    ) {
+        fun withScore(s: Float) = Cand(word, s, full, fullCost, lang, foldMatch)
+    }
+
+    /**
+     * The typed text as seen by one language (lowercasing differs: TR "I" → "ı"), with that language's score offset.
+     * Yazılanın bir dildeki hali (küçültme farklı: TR "I" → "ı") ve o dilin puan kaydırması.
+     */
+    private class Lane(val lang: Language, val d: Loaded, val typed: String, val prev: String?, val offset: Float) {
+        val foldKey: String = TextRules.foldKey(typed)
+    }
 
     // ---- Configuration / Yapılandırma ----
 
@@ -90,53 +114,94 @@ class RubyDictionary : SuggestionEngine {
     override fun isLoaded(language: Language): Boolean = synchronized(lock) { dicts.containsKey(language) }
 
     override fun suggest(language: Language, prefix: String, previousWord: String?, limit: Int): List<Suggestion> =
-        synchronized(lock) {
-            if (limit <= 0) return emptyList()
-            val d = dicts[language] ?: return emptyList()
-            val prev = previousWord?.let { TextRules.normalizeWord(it, language) }
-            if (prefix.isEmpty()) return predictNext(language, d, prev, limit)
-            val typed = cleanTyped(prefix, language) ?: return emptyList()
-            val casing = TextRules.casingOf(prefix)
-            val cands = rank(language, d, typed, prev)
-            val known = isKnown(language, typed, minLearned = 1)
-            val out = ArrayList<Suggestion>(limit)
-            fun show(w: String) = TextRules.applyCasing(TextRules.display(w, language), casing, language)
+        suggestMulti(listOf(language), language, prefix, previousWord, limit)
 
-            if (known) {
-                val typedScore = cands.firstOrNull { it.word == typed }?.score ?: Float.NEGATIVE_INFINITY
-                val learnedOrUser = store(language).let { it.count(typed) > 0 || typed in it.userWords }
-                // A rare known word (often a corpus typo) yields to a far likelier near-identical word, without autocorrect.
-                // Nadir bilinen kelime (çoğu derlem hatası) çok daha olası benzerine yer verir; otomatik düzeltme olmadan.
-                // Same for a completion that context makes far likelier ("ka" after "sade" → "kahve").
-                // Bağlamın çok daha olası kıldığı tamamlama için de aynısı ("sade"den sonra "ka" → "kahve").
-                val rival = cands.firstOrNull {
-                    it.word != typed && (!it.full || it.fullCost <= 0.6f) && it.score > typedScore + RARE_MARGIN
-                }
-                if (rival != null && !learnedOrUser) out += Suggestion(show(rival.word))
-                val shown = show(typed)
-                out += Suggestion(shown, isAutoCorrect = shown != prefix && language == Language.EN && typed.startsWith("i"))
-                for (c in cands) {
-                    if (out.size >= limit) break
-                    if (c.word == typed || c === rival) continue
-                    out += Suggestion(show(c.word))
-                }
-                return out.take(limit).distinctBy { it.text }
+    /**
+     * Gboard-style multilingual suggestions. Each language ranks the typed text in its own dictionary; scores are
+     * turned into log probabilities (minus ln of the corpus total) so a 700M-word English list does not drown a
+     * 200M-word Turkish one, and [primary] gets a mild prior. A word that is exact in any language stays as typed.
+     * With one language this is exactly the single-language engine.
+     * Gboard tarzı çok dilli öneri. Her dil yazılanı kendi sözlüğünde sıralar; puanlar log olasılığa çevrilir (derlem
+     * toplamının ln'i çıkarılır), böylece 700 milyonluk İngilizce liste 200 milyonluk Türkçeyi boğmaz; [primary] hafif
+     * önsel alır. Herhangi bir dilde tam olan kelime yazıldığı gibi kalır. Tek dilde tek dilli motorun aynısıdır.
+     */
+    override fun suggestMulti(
+        languages: List<Language>,
+        primary: Language,
+        prefix: String,
+        previousWord: String?,
+        limit: Int,
+    ): List<Suggestion> = synchronized(lock) {
+        if (limit <= 0) return emptyList()
+        if (prefix.isEmpty()) {
+            val lang = laneOrder(languages, primary).firstOrNull { dicts.containsKey(it) } ?: return emptyList()
+            val prev = previousWord?.let { TextRules.normalizeWord(it, lang) }
+            return predictNext(lang, dicts.getValue(lang), prev, limit)
+        }
+        val lanes = lanes(languages, primary, prefix, previousWord)
+        if (lanes.isEmpty()) return emptyList()
+        val casing = TextRules.casingOf(prefix)
+        fun show(w: String, lang: Language) = TextRules.applyCasing(TextRules.display(w, lang), casing, lang)
+        val a = analyse(lanes, primary)
+        val cands = a.cands
+        val out = ArrayList<Suggestion>(limit)
+
+        val typedLane = a.typedLane
+        if (typedLane != null) {
+            // A rare known word (often a corpus typo) yields to a far likelier near-identical word, without autocorrect.
+            // Nadir bilinen kelime (çoğu derlem hatası) çok daha olası benzerine yer verir; otomatik düzeltme olmadan.
+            // Same for a completion that context makes far likelier ("ka" after "sade" → "kahve").
+            // Bağlamın çok daha olası kıldığı tamamlama için de aynısı ("sade"den sonra "ka" → "kahve").
+            // The rival must come from the typed word's language or the primary one: a valid Turkish word should not
+            // be upstaged by a frequent English near-miss ("kus" → "just").
+            // Rakip, yazılan kelimenin dilinden ya da birincil dilden olmalı: geçerli Türkçe kelimenin önüne sık bir
+            // İngilizce benzeri geçmesin ("kus" → "just").
+            val rival = cands.firstOrNull {
+                !a.isTyped(it.word) && (!it.full || it.fullCost <= 0.6f) && it.score > a.typedScore + RARE_MARGIN &&
+                    (it.lang == typedLane.lang || it.lang == primary)
             }
-
-            if (cands.isEmpty()) return emptyList()
-            val top = cands[0]
-            val confident = isConfident(typed, cands)
-            out += Suggestion(show(top.word), isAutoCorrect = confident)
-            out += Suggestion(prefix, isVerbatim = true)
-            for (i in 1 until cands.size) {
+            if (rival != null && !a.learnedOrUser) out += Suggestion(show(rival.word, rival.lang))
+            val typed = typedLane.typed
+            val shown = show(typed, typedLane.lang)
+            out += Suggestion(
+                shown,
+                isAutoCorrect = shown != prefix && typedLane.lang == Language.EN && primary == Language.EN &&
+                    typed.startsWith("i"),
+            )
+            for (c in cands) {
                 if (out.size >= limit) break
-                out += Suggestion(show(cands[i].word))
+                if (a.isTyped(c.word) || c === rival) continue
+                out += Suggestion(show(c.word, c.lang))
             }
             return out.take(limit).distinctBy { it.text }
         }
 
-    override fun autoCorrect(language: Language, word: String, previousWord: String?): String? = synchronized(lock) {
-        val d = dicts[language] ?: return null
+        if (cands.isEmpty()) return emptyList()
+        val top = cands[0]
+        out += Suggestion(show(top.word, top.lang), isAutoCorrect = isConfident(prefix.length, cands))
+        out += Suggestion(prefix, isVerbatim = true)
+        for (i in 1 until cands.size) {
+            if (out.size >= limit) break
+            out += Suggestion(show(cands[i].word, cands[i].lang))
+        }
+        return out.take(limit).distinctBy { it.text }
+    }
+
+    override fun autoCorrect(language: Language, word: String, previousWord: String?): String? =
+        autoCorrectMulti(listOf(language), language, word, previousWord)
+
+    /**
+     * Correction on space. A word valid in any of [languages] is kept, unless it is a rare ASCII spelling whose
+     * diacritic form is overwhelmingly more common ("boyle" → "böyle"), and never for personal/learned words.
+     * Boşlukta düzeltme. [languages]'ten birinde geçerli kelime korunur; yalnızca şapkalı biçimi ezici biçimde daha
+     * yaygın olan nadir ASCII yazım ("boyle" → "böyle") düzeltilir, kişisel/öğrenilmiş kelimeler asla.
+     */
+    override fun autoCorrectMulti(
+        languages: List<Language>,
+        primary: Language,
+        word: String,
+        previousWord: String?,
+    ): String? = synchronized(lock) {
         if (word.isEmpty() || word.length > TextRules.MAX_WORD) return null
         for (c in word) if (!TextRules.isWordChar(TextRules.normalizeApostrophe(c))) return null // digits, URLs, e-mail
         val casing = TextRules.casingOf(word)
@@ -144,18 +209,110 @@ class RubyDictionary : SuggestionEngine {
         // TAMAMI BÜYÜK kelimeler çoğu kısaltma; ortada büyük harf ("iPhone") bilinçli.
         if (casing == Casing.UPPER) return null
         if (word.drop(1).any { it.isUpperCase() }) return null
-        val typed = cleanTyped(word, language) ?: return null
-        if (language == Language.EN && typed == "i") return TextRules.applyCasing("I", casing, language).takeIf { it != word }
-        if (typed.length < 2) return null
-        if (isKnown(language, typed, minLearned = 1)) {
-            val shown = TextRules.applyCasing(TextRules.display(typed, language), casing, language)
-            return if (shown != word) shown else null
+        val lanes = lanes(languages, primary, word, previousWord)
+        if (lanes.isEmpty()) return null
+        val first = lanes[0]
+        if (first.lang == Language.EN && first.typed == "i") {
+            return TextRules.applyCasing("I", casing, Language.EN).takeIf { it != word }
         }
-        val prev = previousWord?.let { TextRules.normalizeWord(it, language) }
-        val cands = rank(language, d, typed, prev)
-        if (cands.isEmpty() || !isConfident(typed, cands)) return null
-        return TextRules.applyCasing(TextRules.display(cands[0].word, language), casing, language)
+        if (first.typed.length < 2) return null
+        // Cheap path: known in some language and no diacritic variant could beat it. / Ucuz yol: bilinen ve şapkalı rakip olamaz.
+        val knownLane = lanes.firstOrNull { isKnown(it.lang, it.typed, minLearned = 1) }
+        if (knownLane != null && (lanes.none { mayHaveFoldVariant(it) } || learnedOrUser(knownLane))) {
+            return keepKnown(knownLane, casing, word)
+        }
+        val a = analyse(lanes, primary)
+        a.typedLane?.let { return keepKnown(it, casing, word) }
+        if (a.cands.isEmpty() || !isConfident(first.typed.length, a.cands)) return null
+        val top = a.cands[0]
+        return TextRules.applyCasing(TextRules.display(top.word, top.lang), casing, top.lang)
     }
+
+    private fun keepKnown(lane: Lane, casing: Casing, word: String): String? {
+        val shown = TextRules.applyCasing(TextRules.display(lane.typed, lane.lang), casing, lane.lang)
+        return if (shown != word) shown else null
+    }
+
+    private fun learnedOrUser(lane: Lane): Boolean =
+        learned[lane.lang]?.let { it.count(lane.typed) > 0 || lane.typed in it.userWords } == true
+
+    /** Only diacritic-bearing languages have fold variants. / Yalnız şapkalı harfli dillerde katlama rakibi olur. */
+    private fun mayHaveFoldVariant(lane: Lane): Boolean =
+        lane.lang == Language.TR && lane.typed.any { it == 'c' || it == 'g' || it == 'i' || it == 'o' || it == 's' || it == 'u' }
+
+    private class Analysis(
+        val cands: List<Cand>,
+        /** Lane where the typed text is a valid word, or null when it should be corrected. / Geçerliyse dil şeridi. */
+        val typedLane: Lane?,
+        val typedScore: Float,
+        val learnedOrUser: Boolean,
+        private val typedWords: List<String>,
+    ) {
+        fun isTyped(w: String) = w in typedWords
+    }
+
+    /**
+     * Ranks all lanes and decides whether the typed text counts as a valid word. A known word loses that status only
+     * when an exact diacritic/apostrophe variant is [FOLD_DOMINANCE] log points likelier: the ASCII spelling is then
+     * a corpus artefact of people typing without Turkish keys. When the typed text is not valid, exact fold matches
+     * get [FOLD_BONUS], because on an English layout a missing diacritic is far likelier than any other typo.
+     * Tüm şeritleri sıralar ve yazılanın geçerli kelime sayılıp sayılmayacağına karar verir. Bilinen kelime bu durumunu
+     * yalnızca şapka/kesme farkıyla aynı bir biçim [FOLD_DOMINANCE] log puan daha olasıysa kaybeder: ASCII yazım o zaman
+     * Türkçe tuşsuz yazanların derlemdeki izidir. Yazılan geçerli değilse tam katlama eşleşmeleri [FOLD_BONUS] alır;
+     * İngilizce düzende eksik şapka başka her hatadan çok daha olasıdır.
+     */
+    private fun analyse(lanes: List<Lane>, primary: Language): Analysis {
+        val costs = layoutCosts(primary)
+        val all = ArrayList<Cand>()
+        for (lane in lanes) rank(lane, costs, all)
+        all.sortByDescending { it.score }
+        val seen = HashSet<String>()
+        var cands: List<Cand> = all.filter { seen.add(it.word) }
+        val typedWords = lanes.map { it.typed }
+        var typedLane = lanes.firstOrNull { isKnown(it.lang, it.typed, minLearned = 1) }
+        var typedScore = Float.NEGATIVE_INFINITY
+        val lou = lanes.any { learnedOrUser(it) }
+        if (typedLane != null) {
+            typedScore = cands.firstOrNull { it.word in typedWords }?.score ?: Float.NEGATIVE_INFINITY
+            if (!lou) {
+                val v = cands.firstOrNull { it.foldMatch && it.word !in typedWords }
+                if (v != null && v.score - typedScore >= FOLD_DOMINANCE) typedLane = null
+            }
+        }
+        if (typedLane == null) {
+            var any = false
+            for (c in cands) if (c.foldMatch && c.word !in typedWords) { any = true; break }
+            if (any) {
+                cands = cands.map { if (it.foldMatch && it.word !in typedWords) it.withScore(it.score + FOLD_BONUS) else it }
+                    .sortedByDescending { it.score }
+            }
+        }
+        return Analysis(cands, typedLane, typedScore, lou, typedWords)
+    }
+
+    /** [primary] first, then the others, without duplicates. / Önce [primary], sonra ötekiler, tekrarsız. */
+    private fun laneOrder(languages: List<Language>, primary: Language): List<Language> {
+        if (languages.size == 1 && languages[0] == primary) return languages
+        val out = ArrayList<Language>(languages.size + 1)
+        out += primary
+        for (l in languages) if (l !in out) out += l
+        return out
+    }
+
+    private fun lanes(languages: List<Language>, primary: Language, raw: String, previousWord: String?): List<Lane> {
+        val order = laneOrder(languages, primary)
+        val multi = order.count { dicts.containsKey(it) } > 1
+        val out = ArrayList<Lane>(order.size)
+        for (l in order) {
+            val d = dicts[l] ?: continue
+            val typed = cleanTyped(raw, l) ?: continue
+            val prev = previousWord?.let { TextRules.normalizeWord(it, l) }
+            val prior = if (multi && l == primary) PRIMARY_PRIOR else 0f
+            out += Lane(l, d, typed, prev, prior - d.logTotal)
+        }
+        return out
+    }
+
 
     override fun decodeGlide(
         language: Language,
@@ -300,15 +457,31 @@ class RubyDictionary : SuggestionEngine {
 
     private fun store(language: Language) = learned.getOrPut(language) { LearnedStore() }
 
-    private fun costs(language: Language) = when {
-        language == Language.EN -> EN_COSTS
-        turkishLayout == TurkishLayout.F -> TR_F_COSTS
-        else -> TR_Q_COSTS
+    /**
+     * Neighbour-key costs follow the physical layout under the fingers, which is the primary language's: English words
+     * typed while Turkish-Q is shown still slip to Turkish-Q neighbours. EN_Q (Turkish on the 10-column English QWERTY)
+     * and any future layout use plain QWERTY; diacritics there come from long-press, so missing them is a fold, not a slip.
+     * Komşu tuş maliyetleri parmak altındaki fiziksel dizilişi, yani birincil dilinkini izler: Türkçe-Q açıkken yazılan
+     * İngilizce de Türkçe-Q komşularına kayar. EN_Q (10 sütunlu İngilizce QWERTY'de Türkçe) ve gelecekteki dizilişler
+     * düz QWERTY kullanır; orada şapkalı harf uzun basmayla gelir, eksik olması kayma değil katlamadır.
+     */
+    private fun layoutCosts(primary: Language): EditCosts = when (primary) {
+        Language.EN -> EN_COSTS
+        else -> when (turkishLayout) {
+            TurkishLayout.Q -> TR_Q_COSTS
+            TurkishLayout.F -> TR_F_COSTS
+            else -> EN_COSTS
+        }
     }
 
     /** Lowercased typed text, or null when it should not be corrected/completed. / Küçültülmüş yazılan ya da null. */
     private fun cleanTyped(raw: String, language: Language): String? {
-        val t = TextRules.lower(raw, language)
+        // On the English QWERTY the I key is the dotted i; ı comes from long-press. So a typed capital I means İ there,
+        // not the Turkish-locale ı ("Istanbul" → "İstanbul").
+        // İngilizce QWERTY'de I tuşu noktalı i'dir; ı uzun basmayla gelir. Orada büyük I, Türkçe yerel ayardaki ı değil
+        // İ demektir ("Istanbul" → "İstanbul").
+        val src = if (language == Language.TR && turkishLayout == TurkishLayout.EN_Q) raw.replace('I', 'İ') else raw
+        val t = TextRules.lower(src, language)
         if (t.isEmpty() || t.length > TextRules.MAX_WORD) return null
         for (c in t) if (!TextRules.isWordChar(c)) return null
         // Turkish apostrophe separates a proper noun from its suffix ("Ankara'da"): keep it as typed.
@@ -383,27 +556,30 @@ class RubyDictionary : SuggestionEngine {
      * Yazılan için adaylar, en iyi önce: trie araması + öğrenilenler; puan = log sıklık − düzeltme maliyeti −
      * tamamlama uzunluğu + öğrenme + ikili bağlam.
      */
-    private fun rank(language: Language, d: Loaded, typed: String, prev: String?): List<Cand> {
-        val t = typed.toCharArray()
+    private fun rank(lane: Lane, costs: EditCosts, out: MutableList<Cand>) {
+        val language = lane.lang
+        val d = lane.d
+        val prev = lane.prev
+        val off = lane.offset
+        val t = lane.typed.toCharArray()
         val n = t.size
         val maxCost = maxCost(n)
         val maxCompletion = minOf(maxCost, 1.0f)
-        val costs = costs(language)
         val sink = d.sink
         val list = d.list
         val s = learned[language]
         sink.completionPenalty = COMPLETION_COST
         sink.reset()
         list.search(t, n, costs, maxCost, maxCompletion, sink)
-        val out = ArrayList<Cand>(sink.touchedCount + 8)
         for (i in 0 until sink.touchedCount) {
             val w = sink.touched[i]
             val word = list.words[w]
             if (!allowed(language, word)) continue
             val full = sink.full[w]
-            var score = list.logFreq[w] - EDIT_W * sink.cost[w] + contextBoost(s, word, prev)
-            if (!full) score -= LENGTH_W * (word.length - n).coerceAtLeast(0)
-            out += Cand(word, score, full, sink.fullCost[w])
+            var score = off + list.logFreq[w] - EDIT_W * sink.cost[w] + contextBoost(s, word, prev)
+            if (!full) score -= completionLengthCost(word.length - n)
+            val fc = sink.fullCost[w]
+            out += Cand(word, score, full, fc, language, isFoldMatch(lane, word, full, fc))
         }
         for (word in personalCandidates(language, d, t[0], prev)) {
             val idx = list.indexOf(word)
@@ -415,12 +591,25 @@ class RubyDictionary : SuggestionEngine {
             val cost = if (full) fullCost else prefixCost + COMPLETION_COST
             if (!full && prefixCost > maxCompletion) continue
             val base = if (idx >= 0) list.logFreq[idx] else EXTRA_LOG_FREQ
-            var score = base - EDIT_W * cost + contextBoost(s, word, prev)
-            if (!full) score -= LENGTH_W * (word.length - n).coerceAtLeast(0)
-            out += Cand(word, score, full, if (fullCost <= maxCost) fullCost else Float.MAX_VALUE)
+            var score = off + base - EDIT_W * cost + contextBoost(s, word, prev)
+            if (!full) score -= completionLengthCost(word.length - n)
+            val fc = if (fullCost <= maxCost) fullCost else Float.MAX_VALUE
+            out += Cand(word, score, full, fc, language, isFoldMatch(lane, word, full, fc))
         }
-        out.sortByDescending { it.score }
-        return out
+    }
+
+    /**
+     * Each letter still to type costs a little, so among equally likely completions the shorter (fewer keystrokes
+     * saved, but likelier to be meant) wins; capped so long frequent words are not buried.
+     * Yazılacak her harf biraz maliyetlidir; eşit olası tamamlamalarda kısa olan kazanır; uzun sık kelimeler gömülmesin diye sınırlı.
+     */
+    private fun completionLengthCost(extra: Int): Float = LENGTH_W * extra.coerceIn(0, MAX_LENGTH_PENALTY_CHARS)
+
+    private fun isFoldMatch(lane: Lane, word: String, full: Boolean, fullCost: Float): Boolean {
+        if (!full || fullCost > FOLD_MATCH_MAX_COST || word == lane.typed) return false
+        val k = lane.foldKey
+        if (word.length < k.length || word.length > k.length + 1) return false
+        return TextRules.foldKey(word) == k
     }
 
     /**
@@ -429,13 +618,14 @@ class RubyDictionary : SuggestionEngine {
      * Yalnızca en iyi aday tam kelime eşleşmesiyse, uzunluğa göre yeterince yakınsa ve ikinciden açıkça öndeyse
      * otomatik düzelt. Yanlış düzeltme, hiç düzeltmemekten kötüdür.
      */
-    private fun isConfident(typed: String, cands: List<Cand>): Boolean {
+    private fun isConfident(typedLength: Int, cands: List<Cand>): Boolean {
         val top = cands.firstOrNull() ?: return false
-        if (!top.full || top.fullCost > autoCorrectMax(typed.length)) return false
+        if (!top.full || top.fullCost > autoCorrectMax(typedLength)) return false
         val second = cands.getOrNull(1) ?: return true
-        // A tiny diacritic-only fix ("cok" → "çok") is safe even with a close runner-up.
-        // Yalnız şapka düzeltmesi ("cok" → "çok") ikinci yakın olsa da güvenli.
-        if (top.fullCost <= 2 * EditCosts.FOLD + 0.01f && TextRules.foldAll(top.word) == TextRules.foldAll(typed)) return true
+        // A diacritic/apostrophe-only fix ("cok" → "çok") is safe even with a close runner-up, unless the runner-up is
+        // another such variant ("isim"/"işim" style ambiguity).
+        // Yalnız şapka/kesme düzeltmesi ("cok" → "çok") ikinci yakın olsa da güvenli; ikinci de böyle bir biçimse değil.
+        if (top.foldMatch && !(second.foldMatch && top.score - second.score < CONFIDENCE_MARGIN)) return true
         return top.score - second.score >= CONFIDENCE_MARGIN
     }
 
@@ -491,6 +681,14 @@ class RubyDictionary : SuggestionEngine {
         /** Prior of a learned/personal word missing from the bundled list (≈ count 1000). / Listede olmayan öğrenilmiş kelime önseli. */
         const val EXTRA_LOG_FREQ = 7f
         const val CONFIDENCE_MARGIN = 0.8f
+        /** Mild prior for the active language when blending. / Harmanlamada etkin dile hafif önsel. */
+        const val PRIMARY_PRIOR = 0.7f
+        /** Bonus for an exact diacritic/apostrophe variant of an unknown typed word. / Şapka/kesme biçimine ödül. */
+        const val FOLD_BONUS = 1.5f
+        /** A known ASCII word yields to its diacritic form when this much likelier (≈ e^3.5 = 33×). */
+        const val FOLD_DOMINANCE = 3.5f
+        const val FOLD_MATCH_MAX_COST = 0.9f
+        const val MAX_LENGTH_PENALTY_CHARS = 8
         const val RARE_MARGIN = 3f
         const val GLIDE_FREQ_W = 0.5f
         const val MIN_CHAR_P = 0.01

@@ -6,8 +6,13 @@ enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
 enum class Language(val tag: String) { TR("tr"), EN("en") }
 
-/** Turkish key arrangement. / Türkçe tuş dizilişi. */
-enum class TurkishLayout { Q, F }
+/**
+ * Turkish key arrangement. EN_Q is the 10-column English QWERTY used for Turkish: many people learned on it and
+ * reach ç ğ ı ö ş ü by long-pressing c g i o s u (Turkish casing still applies, i → İ).
+ * Türkçe tuş dizilişi. EN_Q, Türkçe için kullanılan 10 sütunlu İngilizce QWERTY: çoğu kişi buna alışkın ve
+ * ç ğ ı ö ş ü'ye c g i o s u'ya uzun basarak ulaşır (Türkçe büyük harf yine geçerli, i → İ).
+ */
+enum class TurkishLayout { Q, F, EN_Q }
 
 enum class OneHandedMode { OFF, LEFT, RIGHT }
 
@@ -32,6 +37,13 @@ data class KeyboardSettings(
     val doubleSpacePeriod: Boolean = true,
     val keyPopup: Boolean = true,
     val longPressDelayMs: Int = 300,
+    /** Small corner hints on letter keys (digit, symbol or Turkish letter). / Harf tuşlarında köşe ipuçları. */
+    val keyHints: Boolean = true,
+    /**
+     * Swipe up on a key types its corner hint at once, without waiting for long-press (as on Gboard).
+     * Tuşta yukarı kaydırma köşe ipucunu uzun basmayı beklemeden yazar (Gboard'daki gibi).
+     */
+    val swipeUpHint: Boolean = true,
     val showEmojiKey: Boolean = true,
     // Appearance / Görünüm
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

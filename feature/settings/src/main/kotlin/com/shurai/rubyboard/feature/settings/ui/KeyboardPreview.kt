@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,9 +59,27 @@ private val ROWS_TR_F = listOf("fgğıodrnhpqw", "uieaütkmlyşx", "jövcçzsb")
 private val ROWS_EN = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
 private fun rowsFor(s: KeyboardSettings): List<String> = when (s.activeLanguage) {
-    Language.TR -> if (s.turkishLayout == TurkishLayout.F) ROWS_TR_F else ROWS_TR_Q
+    Language.TR -> when (s.turkishLayout) {
+        TurkishLayout.Q -> ROWS_TR_Q
+        TurkishLayout.F -> ROWS_TR_F
+        TurkishLayout.EN_Q -> ROWS_EN
+    }
     Language.EN -> ROWS_EN
 }
+
+/**
+ * Same rule as the keyboard: English letters with Turkish enabled show ç ğ ı ö ş ü as the corner hint of c g i o s u.
+ * Klavyeyle aynı kural: Türkçe açıkken İngilizce harflerde c g i o s u köşesinde ç ğ ı ö ş ü görünür.
+ */
+private val TURKISH_HINTS = mapOf('c' to "ç", 'g' to "ğ", 'i' to "ı", 'o' to "ö", 's' to "ş", 'u' to "ü")
+
+private fun turkishHints(s: KeyboardSettings): Boolean = when (s.activeLanguage) {
+    Language.TR -> s.turkishLayout == TurkishLayout.EN_Q
+    Language.EN -> Language.TR in s.languages
+}
+
+/** Mirrors the keyboard's function-key tone step and key lip. / Klavyenin işlev tuşu ton adımını ve tuş kenarını yansıtır. */
+private const val FUNCTION_TONE_STEP = 0.55f
 
 private enum class KeyKind { LETTER, FUNCTION, ENTER }
 
@@ -127,15 +146,22 @@ internal fun KeyboardPreview(
                     if (settings.numberRow) {
                         KeyRow(ctx) { "1234567890".forEach { Key(ctx, it.toString()) } }
                     }
+                    val turkish = turkishHints(settings)
                     rows.forEachIndexed { i, row ->
-                        val hints = !mini && !settings.numberRow && i == 0
+                        val hints = !mini && settings.keyHints
                         KeyRow(ctx) {
                             if (i == 2) Key(ctx, icon = SettingsIcons.ShiftArrow, kind = KeyKind.FUNCTION, weight = 1.5f)
                             // Row 2 of a 9-key EN layout is centred with half-key spacers. / 9 tuşlu satır yarım boşlukla ortalanır.
                             val pad = if (i == 1 && row.length < rows[0].length) (rows[0].length - row.length) / 2f else 0f
                             if (pad > 0f) Spacer(Modifier.weight(pad))
                             row.forEachIndexed { k, ch ->
-                                Key(ctx, ch.toString(), hint = if (hints && k < 10) ((k + 1) % 10).toString() else null)
+                                val hint = when {
+                                    !hints -> null
+                                    turkish && ch in TURKISH_HINTS -> TURKISH_HINTS[ch]
+                                    i == 0 && !settings.numberRow && k < 10 -> ((k + 1) % 10).toString()
+                                    else -> null
+                                }
+                                Key(ctx, ch.toString(), hint = hint)
                             }
                             if (pad > 0f) Spacer(Modifier.weight(pad))
                             if (i == 2) Key(ctx, icon = SettingsIcons.Backspace, kind = KeyKind.FUNCTION, weight = 1.5f)
@@ -192,18 +218,23 @@ private fun RowScope.Key(
     val c = RubyTheme.colors
     val (bg, fg) = when (kind) {
         KeyKind.LETTER -> c.yuzey3 to (if (dim) c.yazi2 else c.yazi)
-        KeyKind.FUNCTION -> c.ton to c.tonUstu
-        KeyKind.ENTER -> c.vurgu to c.vurguUstu
+        KeyKind.FUNCTION -> lerp(c.yuzey3, c.kenar, FUNCTION_TONE_STEP) to c.yazi
+        KeyKind.ENTER -> c.ton to c.tonUstu
     }
+    val edge = if (RubyTheme.isDark) c.zemin else c.kenar
     val shape = if (kind == KeyKind.ENTER) RubyTheme.corners.pill else RubyTheme.corners.shape(ctx.radius)
     Box(
         Modifier
             .weight(weight)
             .fillMaxHeight()
             .clip(shape)
-            // Enter keeps its full accent so the main action stays obvious. / Giriş tam vurguda kalır, ana eylem belli olsun.
+            // 1 dp lip under the key, as on the keyboard. / Klavyedeki gibi tuşun altında 1 dp kenar.
+            .background(edge.copy(alpha = edge.alpha * ctx.keyAlpha))
+            .padding(bottom = if (ctx.mini) 0.5.dp else 1.dp)
+            .clip(shape)
+            // Enter keeps its full colour so the main action stays obvious. / Giriş tam renkte kalır, ana eylem belli olsun.
             .background(if (kind == KeyKind.ENTER) bg else bg.copy(alpha = bg.alpha * ctx.keyAlpha))
-            .then(if (ctx.borders && kind == KeyKind.LETTER) Modifier.border(1.dp, c.kenar, shape) else Modifier),
+            .then(if (ctx.borders && kind != KeyKind.ENTER) Modifier.border(1.dp, c.kenar, shape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {
@@ -214,7 +245,7 @@ private fun RowScope.Key(
                 style = TextStyle(
                     fontFamily = ctx.family,
                     fontSize = if (small) ctx.font * 0.7f else ctx.font,
-                    fontWeight = if (small) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = FontWeight.Medium,
                     color = fg,
                 ),
                 maxLines = 1,

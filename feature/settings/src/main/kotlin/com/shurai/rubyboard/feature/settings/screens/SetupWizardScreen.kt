@@ -128,10 +128,15 @@ internal fun SetupWizardScreen(
             )
             if (Language.TR in s.languages) {
                 Spacer(Modifier.height(10.dp))
+                // Order on screen = enum order: Q, F, English Q. / Ekrandaki sıra = enum sırası: Q, F, İngilizce Q.
                 Segmented(
-                    options = listOf(stringResource(R.string.set_layout_tr_q), stringResource(R.string.set_layout_tr_f)),
-                    selected = if (s.turkishLayout == TurkishLayout.F) 1 else 0,
-                    onSelect = { i -> controller.set { it.copy(turkishLayout = if (i == 1) TurkishLayout.F else TurkishLayout.Q) } },
+                    options = listOf(
+                        stringResource(R.string.set_layout_tr_q),
+                        stringResource(R.string.set_layout_tr_f),
+                        stringResource(R.string.set_layout_en_q_short),
+                    ),
+                    selected = s.turkishLayout.ordinal,
+                    onSelect = { i -> controller.set { it.copy(turkishLayout = TurkishLayout.entries[i]) } },
                 )
             }
             StepButton(stringResource(R.string.set_wizard_done), onDone)

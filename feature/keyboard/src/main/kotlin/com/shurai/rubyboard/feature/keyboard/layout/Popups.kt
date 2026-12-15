@@ -31,6 +31,19 @@ object Popups {
         'ü' to "u",
     )
 
+    /**
+     * The Turkish letter reached from each English key: i → ı because the English i already is the dotted one.
+     * Her İngilizce tuştan ulaşılan Türkçe harf: i → ı, çünkü İngilizce i zaten noktalı olandır.
+     */
+    val TURKISH_ON: Map<Char, Char> = mapOf(
+        'c' to 'ç',
+        'g' to 'ğ',
+        'i' to 'ı',
+        'o' to 'ö',
+        's' to 'ş',
+        'u' to 'ü',
+    )
+
     private val EN_ACCENTS = mapOf(
         'a' to "àáâäæãåā",
         'c' to "çćč",
@@ -88,18 +101,33 @@ object Popups {
 
     val DOMAINS = PopupSpec(rows = listOf(listOf(".com", ".com.tr", ".net", ".org", ".tr", ".edu.tr")))
 
-    fun forLetter(c: Char, hint: String?, language: Language, upper: Boolean): PopupSpec? {
+    /**
+     * Long-press choices of a letter. [first], when given, becomes the default cell (before the hint); [language]
+     * picks the accent table and [casing] the upper-case rules (they differ for English letters with Turkish first).
+     *
+     * Bir harfin uzun basma seçenekleri. [first] verilirse varsayılan hücre olur (ipucundan önce); [language] aksan
+     * tablosunu, [casing] büyük harf kuralını seçer (Türkçesi önde İngilizce harflerde ikisi ayrışır).
+     */
+    fun forLetter(
+        c: Char,
+        hint: String?,
+        language: Language,
+        upper: Boolean,
+        first: String? = null,
+        casing: Language = language,
+    ): PopupSpec? {
         val table = if (language == Language.TR) TR_ACCENTS else EN_ACCENTS
         val accents = table[c].orEmpty().map { ch ->
             val s = ch.toString()
             // ß has no single capital: keep it lower-case rather than typing "SS".
             // ß'nin tek büyük harfi yok: "SS" yazmak yerine küçük bırak.
-            if (upper && ch != 'ß') KeyboardLayouts.upper(s, language) else s
+            if (upper && ch != 'ß') KeyboardLayouts.upper(s, casing) else s
         }
         val items = buildList {
+            if (first != null) add(first)
             if (hint != null) add(hint)
             addAll(accents)
-        }
+        }.distinct()
         return toSpec(items)
     }
 

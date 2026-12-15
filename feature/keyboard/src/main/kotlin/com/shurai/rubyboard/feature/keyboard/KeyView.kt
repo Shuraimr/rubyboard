@@ -25,9 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shurai.rubyboard.core.designsystem.icon.KeyboardIcons
+import com.shurai.rubyboard.core.designsystem.theme.RubyColors
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
 import com.shurai.rubyboard.core.model.EnterKind
 import com.shurai.rubyboard.core.model.KeyPage
@@ -133,6 +138,33 @@ private fun enterDescription(kind: EnterKind, t: KeyTexts): String = when (kind)
     EnterKind.DONE -> t.done
 }
 
+/**
+ * Function keys (shift, delete, ?123, emoji…) sit one tonal step from the letter keys, toward the outline token:
+ * lighter in dark themes, darker in light ones, so the two groups separate without a new colour.
+ * İşlev tuşları (shift, sil, ?123, emoji…) harf tuşlarından anahat token'ına doğru bir ton adım uzaktadır: koyu
+ * temada açık, açık temada koyu; böylece iki grup yeni renk eklemeden ayrışır.
+ */
+internal const val FUNCTION_TONE_STEP = 0.55f
+
+internal fun functionKeyColor(colors: RubyColors): Color = lerp(colors.yuzey3, colors.kenar, FUNCTION_TONE_STEP)
+
+/**
+ * The 1 dp lip under each key gives depth without a shadow: the darkest token in dark themes, the outline in light.
+ * Her tuşun altındaki 1 dp kenar gölgesiz derinlik verir: koyu temada en koyu token, açık temada anahat.
+ */
+internal fun keyEdgeColor(colors: RubyColors, dark: Boolean): Color = if (dark) colors.zemin else colors.kenar
+
+internal val KEY_EDGE = 1.dp
+
+/**
+ * Share of the font size used to centre a label optically: the cap height for capitals, digits and symbols, a
+ * little less for single lower-case letters, whose ink sits between x-height and cap height.
+ * Etiketi gözle ortalamak için yazı boyunun payı: büyük harf, rakam ve sembolde büyük harf yüksekliği, tek küçük
+ * harfte biraz az, çünkü mürekkebi x-yüksekliği ile büyük harf yüksekliği arasındadır.
+ */
+internal fun opticalBand(label: String): Float =
+    if (label.length == 1 && label[0].isLowerCase()) 0.62f else 0.72f
+
 /** Press scale (≈0.96) and the most a wide key may shrink. / Basış ölçeği (≈0,96) ve geniş tuşun en çok küçülmesi. */
 private const val PRESS_SCALE = 0.04f
 private val MAX_PRESS_SHRINK = 4.dp
@@ -157,6 +189,7 @@ internal fun KeyView(
 ) {
     val colors = RubyTheme.colors
     val corners = RubyTheme.corners
+    val dark = RubyTheme.isDark
     val measurer = rememberTextMeasurer(cacheSize = 4)
 
     val icon: ImageVector? = when (key.kind) {
@@ -214,20 +247,25 @@ internal fun KeyView(
         KeyKind.LANGUAGE -> texts.language
     }
 
-    // Colours by Figma variant; caps lock uses the active (vurgu) look. Over a background image the key
-    // surfaces take the user's opacity; text and icons stay solid.
-    // Renkler Figma türüne göre; Caps Lock etkin (vurgu) görünümü kullanır. Resim arka planında tuş yüzeyleri
-    // kullanıcının opaklığını alır; yazı ve simgeler tam kalır.
+    // Colours: letters on yuzey3, function keys one neutral tonal step away, enter and one-shot shift in the
+    // accent container (ton), caps lock in the full accent. A press always lands on the accent container (or the
+    // accent for keys already on it). Over a background image the key surfaces take the user's opacity; text and
+    // icons stay solid.
+    // Renkler: harfler yuzey3'te, işlev tuşları bir nötr ton adım ötede, giriş ve tek seferlik shift vurgu
+    // kabında (ton), Caps Lock tam vurguda. Basış hep vurgu kabına (zaten oradaysa vurguya) düşer. Resim arka
+    // planında tuş yüzeyleri kullanıcının opaklığını alır; yazı ve simgeler tam kalır.
     val capsActive = key.kind == KeyKind.SHIFT && shift == ShiftState.CAPS_LOCK
+    val shiftOnce = key.kind == KeyKind.SHIFT && shift == ShiftState.ONCE
     val bgTarget: Color
     val fgTarget: Color
     val bgPressed: Color
     val fgPressed: Color
     when {
         capsActive -> { bgTarget = colors.vurgu; fgTarget = colors.vurguUstu; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        shiftOnce -> { bgTarget = colors.ton; fgTarget = colors.tonUstu; bgPressed = colors.vurgu; fgPressed = colors.vurguUstu }
         key.style == KeyStyle.LETTER -> { bgTarget = colors.yuzey3; fgTarget = colors.yazi; bgPressed = colors.ton; fgPressed = colors.tonUstu }
-        key.style == KeyStyle.FUNCTION -> { bgTarget = colors.ton; fgTarget = colors.tonUstu; bgPressed = colors.vurgu; fgPressed = colors.vurguUstu }
-        key.style == KeyStyle.ENTER -> { bgTarget = colors.vurgu; fgTarget = colors.vurguUstu; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        key.style == KeyStyle.FUNCTION -> { bgTarget = functionKeyColor(colors); fgTarget = colors.yazi; bgPressed = colors.ton; fgPressed = colors.tonUstu }
+        key.style == KeyStyle.ENTER -> { bgTarget = colors.ton; fgTarget = colors.tonUstu; bgPressed = colors.vurgu; fgPressed = colors.vurguUstu }
         else -> { bgTarget = colors.yuzey3; fgTarget = colors.yazi2; bgPressed = colors.ton; fgPressed = colors.tonUstu }
     }
     // Only shift changes its resting colours at runtime (caps lock), so only it animates them.
@@ -237,6 +275,7 @@ internal fun KeyView(
     val fgState: State<Color>? = if (key.kind == KeyKind.SHIFT) animateColorAsState(fgTarget, colorSpec, label = "shiftFg") else null
     val hintColor = colors.yazi2
     val border = colors.kenar
+    val edge = keyEdgeColor(colors, dark)
     val showBorder = keyBorders
     val ton = colors.ton
     val tonUstu = colors.tonUstu
@@ -277,7 +316,8 @@ internal fun KeyView(
             key.style == KeyStyle.SPACE -> SPACE_LABEL_SP to FontWeight.Medium
             key.style == KeyStyle.FUNCTION -> FUNCTION_LABEL_SP to FontWeight.Medium
             label.length > 2 -> FUNCTION_LABEL_SP to FontWeight.Medium
-            else -> LETTER_LABEL_SP to FontWeight.Normal
+            // Medium reads crisper than Normal at key size without looking bold. / Medium, Normal'dan net, kalın değil.
+            else -> LETTER_LABEL_SP to FontWeight.Medium
         }
         TextStyle(fontFamily = fontFamily, fontSize = (size * labelScale).sp, fontWeight = weight)
     }
@@ -311,13 +351,25 @@ internal fun KeyView(
                     corners.dp(9.dp).toPx()
                 }
                 val cornerRadius = CornerRadius(radius)
+                // Body above, 1 dp lip below; content is centred on the body. The lip is the full shape minus the
+                // body, so translucent keys over an image do not double up their alpha.
+                // Gövde üstte, 1 dp kenar altta; içerik gövdeye ortalanır. Kenar, tam şekilden gövde çıkarılarak
+                // bulunur; resim üstündeki yarı saydam tuşlarda opaklık iki kat olmaz.
+                val edgePx = KEY_EDGE.toPx()
+                val bodySize = Size(size.width, (size.height - edgePx).coerceAtLeast(0f))
+                val bodyH = bodySize.height
+                val edgePath = Path().apply {
+                    val full = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), cornerRadius)) }
+                    val body = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, bodySize), cornerRadius)) }
+                    op(full, body, PathOperation.Difference)
+                }
                 val labelLayout = if (label.isNotEmpty()) measurer.measure(label, labelStyle) else null
                 val hintLayout = key.hint?.let { measurer.measure(it, hintStyle) }
                 val cursorLayout = if (isSpaceBar) measurer.measure(texts.cursor, cursorStyle) else null
                 val iconSize = (24.dp * hintScale).toPx()
                 val chevronSize = 20.dp.toPx()
                 val hintInset = 3.5.dp.toPx()
-                val labelShift = if (key.hint != null) 2.dp.toPx() else 0f
+                val labelShift = if (key.hint != null) 1.5.dp.toPx() else 0f
                 val chevronTravel = 6.dp.toPx()
                 val stroke = Stroke(width = 1.dp.toPx())
                 fun surface(c: Color) = c.copy(alpha = c.alpha * surfaceAlpha)
@@ -325,6 +377,13 @@ internal fun KeyView(
                 val tonS = surface(ton)
                 val vurguS = surface(vurgu)
                 val borderS = surface(border)
+                val edgeS = surface(edge)
+                val labelTop = labelLayout?.let { l ->
+                    // Optical centring: the ink band (cap height, or less for lower case) is centred, not the line box.
+                    // Gözle ortalama: satır kutusu değil mürekkep bandı (büyük harf yüksekliği ya da küçükte daha az) ortalanır.
+                    val band = labelStyle.fontSize.toPx() * opticalBand(label)
+                    bodyH / 2f + band / 2f - l.firstBaseline + labelShift
+                }
                 onDrawBehind {
                     val bg = surface(bgState?.value ?: bgTarget)
                     val fg = fgState?.value ?: fgTarget
@@ -336,14 +395,15 @@ internal fun KeyView(
                     val background = lerp(lerp(bg, bgPressedS, p), modeBg, m)
                     val content = lerp(lerp(fg, fgPressed, p), modeFg, m)
                     val filter = ColorFilter.tint(content)
-                    drawRoundRect(background, cornerRadius = cornerRadius)
+                    drawPath(edgePath, edgeS)
+                    drawRoundRect(background, size = bodySize, cornerRadius = cornerRadius)
                     if (showBorder) drawRoundRect(borderS, cornerRadius = cornerRadius, style = stroke)
 
                     val normalAlpha = if (isSpaceBar) 1f - m else 1f
                     if (isSpaceBar && m > 0f && cursorLayout != null && chevronLeft != null && chevronRight != null) {
                         // "‹ Cursor ›" while sliding the space bar (Figma K10); chevrons slide out from the centre.
                         // Boşlukta kaydırırken "‹ İmleç ›" (Figma K10); oklar ortadan dışa kayar.
-                        val cy = (size.height - chevronSize) / 2f
+                        val cy = (bodyH - chevronSize) / 2f
                         val side = 10.dp.toPx() + chevronTravel * (1f - m)
                         translate(side, cy) { with(chevronLeft) { draw(Size(chevronSize, chevronSize), alpha = m, colorFilter = filter) } }
                         translate(size.width - side - chevronSize, cy) {
@@ -355,7 +415,7 @@ internal fun KeyView(
                             alpha = m,
                             topLeft = Offset(
                                 (size.width - cursorLayout.size.width) / 2f,
-                                (size.height - cursorLayout.size.height) / 2f,
+                                (bodyH - cursorLayout.size.height) / 2f,
                             ),
                         )
                     }
@@ -363,7 +423,7 @@ internal fun KeyView(
                     if (painter != null) {
                         val k = iconMorph.value
                         val cx = size.width / 2f
-                        val cy = size.height / 2f
+                        val cy = bodyH / 2f
                         if (previousPainter != null && k < 1f) {
                             // Old icon shrinks away while the new one grows in. / Eski simge küçülerek, yenisi büyüyerek.
                             val s = 1f - 0.2f * k
@@ -385,10 +445,7 @@ internal fun KeyView(
                             labelLayout,
                             color = content,
                             alpha = normalAlpha,
-                            topLeft = Offset(
-                                (size.width - labelLayout.size.width) / 2f,
-                                (size.height - labelLayout.size.height) / 2f + labelShift,
-                            ),
+                            topLeft = Offset((size.width - labelLayout.size.width) / 2f, labelTop ?: 0f),
                         )
                     }
                     if (hintLayout != null) {
