@@ -83,8 +83,10 @@ class ClipboardWatcherTest {
         waitUntil { runBlocking { repo.items.first().any { it.text == "482913" && it.sensitive } } }
         copy("hello world")
         waitUntil { runBlocking { repo.items.first().any { it.text == "hello world" && !it.sensitive } } }
+        // Writes are coalesced, so the file may not exist yet; either way the code must not be on disk.
+        // Yazmalar birleştirilir, dosya henüz olmayabilir; her durumda kod diskte olmamalı.
         val f = File(tmp.root, "clipboard.json")
-        assertTrue(!f.readText().contains("482913"))
+        assertTrue(!f.exists() || !f.readText().contains("482913"))
     }
 
     @Test fun incognitoAndDisabledHistorySkipStorage() {
