@@ -54,6 +54,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
         /** Finger position when the popup opened; selection moves relative to it. / Pencere açıldığındaki parmak konumu. */
         var popupX = 0f
         var popupY = 0f
+        /** The finger left its long-press spot; selection now follows it. / Parmak yerinden ayrıldı; seçim onu izler. */
+        var popupMoved = false
         var lastX = 0f
         var lastY = 0f
         var emitted = 0
@@ -288,7 +290,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
             Mode.KEY -> moveKey(touch, g, x, y, t)
             Mode.POPUP -> {
                 val popup = overlay.popup ?: return
-                val (row, col) = popup.cellFor(x - touch.popupX, y - touch.popupY)
+                if (!touch.popupMoved && hypot(x - touch.popupX, y - touch.popupY) > dp(POPUP_SLOP_DP)) touch.popupMoved = true
+                val (row, col) = popup.cellFor(x, y, touch.popupMoved)
                 overlay.popupRow.intValue = row
                 overlay.popupCol.intValue = col
             }
@@ -419,7 +422,7 @@ internal class TouchHandler(private val overlay: OverlayState) {
                 val popup = overlay.popup
                 overlay.popup = null
                 if (popup != null) {
-                    val (row, col) = popup.cellFor(x - touch.popupX, y - touch.popupY)
+                    val (row, col) = popup.cellFor(x, y, touch.popupMoved)
                     emit(KeyAction.Text(popup.spec.rows[row][col]))
                 }
             }
@@ -492,3 +495,6 @@ internal fun languageAction(settings: KeyboardSettings, state: KeyboardState): K
     } else {
         KeyAction.SwitchLanguage(null)
     }
+
+/** Finger travel (dp) before the long-press selection starts following the finger. / Seçimin parmağı izlemesi için gereken yol. */
+private const val POPUP_SLOP_DP = 10f

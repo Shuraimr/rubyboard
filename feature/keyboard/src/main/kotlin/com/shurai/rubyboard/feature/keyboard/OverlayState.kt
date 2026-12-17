@@ -32,15 +32,17 @@ internal class PopupUi(
     fun cellTop(row: Int): Float = top + padding + row * (cellHeight + gap)
 
     /**
-     * Cell for a finger moved by ([dx], [dy]) since the popup opened. Relative, not absolute: releasing without
-     * moving always types the default, even when the popup had to shift to fit; half a cell of wobble is ignored.
-     * Pencere açıldıktan sonra ([dx], [dy]) kayan parmağın hücresi. Mutlak değil göreli: kıpırdamadan bırakmak,
-     * pencere sığmak için kaysa bile hep varsayılanı yazar; yarım hücrelik titreme yok sayılır.
+     * Cell for the finger at ([x], [y]). Until the finger has really moved ([moved] false) it is the default, so a
+     * still release always types the Turkish letter; after that it is the cell under the finger, like Gboard
+     * (relative stepping made the selection run ahead of the finger and off the screen).
+     * Parmak ([x], [y]) konumundayken seçilen hücre. Parmak gerçekten kıpırdayana dek ([moved] false) varsayılandır;
+     * böylece kıpırdamadan bırakmak hep Türkçe harfi yazar. Sonrasında Gboard gibi parmağın altındaki hücredir
+     * (göreli adımlama seçimi parmağın önüne geçirip ekran dışına taşıyordu).
      */
-    fun cellFor(dx: Float, dy: Float): Pair<Int, Int> {
-        val row = (spec.defaultRow + Math.round(dy / (cellHeight + gap))).coerceIn(0, spec.rows.lastIndex)
-        val col = (spec.defaultCol + Math.round(dx / (cellWidth + gap))).coerceIn(0, spec.rows[row].lastIndex)
-        return row to col
+    fun cellFor(x: Float, y: Float, moved: Boolean): Pair<Int, Int> {
+        if (!moved) return spec.defaultRow to spec.defaultCol
+        val row = rowAt(y)
+        return row to colAt(x, row)
     }
 
     /** Row/column under the finger, clamped so any position selects something. / Parmağın altındaki hücre. */
