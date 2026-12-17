@@ -127,7 +127,9 @@ object Popups {
             if (first != null) add(first)
             if (hint != null) add(hint)
             addAll(accents)
-        }.distinct()
+        }.distinct().take(MAX_COLUMNS)
+        // One row only: a second row would reach above the keyboard window and be cut off.
+        // Yalnız tek satır: ikinci satır klavye penceresinin üstüne taşar ve kesilirdi.
         return toSpec(items)
     }
 

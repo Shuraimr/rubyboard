@@ -52,6 +52,16 @@ data class PopupSpec(
     val defaultCol: Int = 0,
 ) {
     val columns: Int get() = rows.maxOf { it.size }
+
+    /**
+     * Same cells with every row reversed, for keys near the right edge: the default stays nearest the finger.
+     * Her satırı ters çevrilmiş aynı hücreler, sağ kenardaki tuşlar için: varsayılan parmağa en yakın kalır.
+     */
+    fun mirrored(): PopupSpec = PopupSpec(
+        rows = rows.map { it.reversed() },
+        defaultRow = defaultRow,
+        defaultCol = rows[defaultRow].lastIndex - defaultCol,
+    )
 }
 
 @Immutable

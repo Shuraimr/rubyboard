@@ -45,8 +45,8 @@
     <string name="set_languages_title">Diller ve düzenler</string>
     <string name="set_prefs_title">Tercihler</string>
     <string name="set_prefs_summary">Tuşlar, büyük harf, uzun basma</string>
-    <string name="set_glide_title">Kaydırarak yazma</string>
-    <string name="set_glide_summary">Glide, imleç ve silme hareketleri</string>
+    <string name="set_glide_title">Hareketler</string>
+    <string name="set_glide_summary">İmleç ve silme hareketleri</string>
     <string name="set_correction_title">Düzeltme ve öneriler</string>
     <string name="set_correction_summary">Otomatik düzeltme %1$s</string>
     <string name="set_dictionary_title">Kişisel sözlük</string>

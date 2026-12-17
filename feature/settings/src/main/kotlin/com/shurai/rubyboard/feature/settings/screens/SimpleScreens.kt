@@ -230,23 +230,7 @@ private fun stringResourceMs(ms: Int): String = stringResource(R.string.set_ms, 
 internal fun GlideScreen(controller: SettingsController, onBack: () -> Unit) {
     val s = controller.current
     SettingsPage(stringResource(R.string.set_glide_title), onBack) {
-        item { GroupHeader(stringResource(R.string.set_glide_header)) }
-        item {
-            GroupCard {
-                row {
-                    SwitchRow(
-                        stringResource(R.string.set_glide_typing), s.glideTyping, { v -> controller.set { it.copy(glideTyping = v) } },
-                        SettingsIcons.Gesture, stringResource(R.string.set_glide_typing_summary),
-                    )
-                }
-                row {
-                    SwitchRow(
-                        stringResource(R.string.set_glide_trail), s.glideTrail, { v -> controller.set { it.copy(glideTrail = v) } },
-                        SettingsIcons.Palette, stringResource(R.string.set_glide_trail_summary), enabled = s.glideTyping,
-                    )
-                }
-            }
-        }
+        // Glide typing was removed; only the cursor and delete gestures remain. / Kaydırarak yazma kaldırıldı.
         item { GroupHeader(stringResource(R.string.set_gestures_header)) }
         item {
             GroupCard {
@@ -265,7 +249,6 @@ internal fun GlideScreen(controller: SettingsController, onBack: () -> Unit) {
                 }
             }
         }
-        item { FootNote(stringResource(R.string.set_glide_footnote)) }
     }
 }
 

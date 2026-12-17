@@ -45,8 +45,8 @@
     <string name="set_languages_title">Languages and layouts</string>
     <string name="set_prefs_title">Preferences</string>
     <string name="set_prefs_summary">Keys, capitals, long press</string>
-    <string name="set_glide_title">Glide typing</string>
-    <string name="set_glide_summary">Glide, cursor and delete gestures</string>
+    <string name="set_glide_title">Gestures</string>
+    <string name="set_glide_summary">Cursor and delete gestures</string>
     <string name="set_correction_title">Correction and suggestions</string>
     <string name="set_correction_summary">Auto-correct %1$s</string>
     <string name="set_dictionary_title">Personal dictionary</string>

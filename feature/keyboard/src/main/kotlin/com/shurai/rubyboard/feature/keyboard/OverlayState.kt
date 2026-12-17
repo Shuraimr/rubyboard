@@ -31,6 +31,18 @@ internal class PopupUi(
     fun cellLeft(col: Int): Float = left + padding + col * (cellWidth + gap)
     fun cellTop(row: Int): Float = top + padding + row * (cellHeight + gap)
 
+    /**
+     * Cell for a finger moved by ([dx], [dy]) since the popup opened. Relative, not absolute: releasing without
+     * moving always types the default, even when the popup had to shift to fit; half a cell of wobble is ignored.
+     * Pencere açıldıktan sonra ([dx], [dy]) kayan parmağın hücresi. Mutlak değil göreli: kıpırdamadan bırakmak,
+     * pencere sığmak için kaysa bile hep varsayılanı yazar; yarım hücrelik titreme yok sayılır.
+     */
+    fun cellFor(dx: Float, dy: Float): Pair<Int, Int> {
+        val row = (spec.defaultRow + Math.round(dy / (cellHeight + gap))).coerceIn(0, spec.rows.lastIndex)
+        val col = (spec.defaultCol + Math.round(dx / (cellWidth + gap))).coerceIn(0, spec.rows[row].lastIndex)
+        return row to col
+    }
+
     /** Row/column under the finger, clamped so any position selects something. / Parmağın altındaki hücre. */
     fun rowAt(y: Float): Int =
         ((y - top - padding + gap / 2f) / (cellHeight + gap)).toInt().coerceIn(0, spec.rows.lastIndex)

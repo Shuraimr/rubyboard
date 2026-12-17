@@ -51,6 +51,11 @@ internal class TouchHandler(private val overlay: OverlayState) {
         var mode = Mode.KEY
         var job: Job? = null
         var anchorX = 0f
+        /** Finger position when the popup opened; selection moves relative to it. / Pencere açıldığındaki parmak konumu. */
+        var popupX = 0f
+        var popupY = 0f
+        var lastX = 0f
+        var lastY = 0f
         var emitted = 0
         var words = 0
         /** Swiped up far enough to type the key's hint on release. / Bırakınca ipucunu yazacak kadar yukarı kaydı. */
@@ -67,11 +72,10 @@ internal class TouchHandler(private val overlay: OverlayState) {
         if (old != null && old.keys.size != g.keys.size) cancelAll()
     }
 
+    // Glide typing was removed at the user's request: it misfired and nobody used it.
+    // Kaydırarak yazma kullanıcının isteğiyle kaldırıldı: yanlış tetikleniyordu ve kullanılmıyordu.
     private val glideEnabled: Boolean
-        get() = settings.glideTyping &&
-            state.page == KeyPage.LETTERS &&
-            state.fieldType != FieldType.PASSWORD &&
-            state.emojiSearchQuery == null
+        get() = false
 
     // Predictive hitbox only for plain letter taps on the letters page. / Tahmini alan yalnız harf sayfasında düz dokunuşta.
     private val adaptiveEnabled: Boolean
@@ -150,6 +154,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
         }
 
         val touch = Touch(index, x, y)
+        touch.lastX = x
+        touch.lastY = y
         touch.baseKey = base
         touches[id] = touch
         overlay.setPressed(index, true)
@@ -235,6 +241,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
                 touch.mode = Mode.POPUP
                 overlay.preview.intValue = -1
                 emit(KeyAction.KeyDownFeedback)
+                touch.popupX = touch.lastX
+                touch.popupY = touch.lastY
                 openPopup(g, touch.key, spec)
             }
             else -> Unit
@@ -250,28 +258,39 @@ internal class TouchHandler(private val overlay: OverlayState) {
         val cols = spec.columns
         val width = cols * cellW + (cols - 1) * gap + pad * 2
         val height = spec.rows.size * cellH + (spec.rows.size - 1) * gap + pad * 2
-        // Default cell centred over the key, then kept inside the keyboard.
-        // Varsayılan hücre tuşun üstünde ortalanır, sonra klavyenin içinde tutulur.
-        val wanted = g.centerX(index) - (pad + spec.defaultCol * (cellW + gap) + cellW / 2f)
+        // Default cell centred over the key. When that runs past the right edge, the rows are mirrored so the
+        // default (the Turkish letter) still sits right above the finger and the rest extend to the left.
+        // Varsayılan hücre tuşun üstünde ortalanır. Sağ kenardan taşarsa satırlar aynalanır; böylece varsayılan
+        // (Türkçe harf) yine parmağın tam üstünde kalır, kalanlar sola uzanır.
+        var shown = spec
+        var wanted = g.centerX(index) - (pad + spec.defaultCol * (cellW + gap) + cellW / 2f)
+        if (wanted + width > g.totalWidth) {
+            shown = spec.mirrored()
+            wanted = g.centerX(index) - (pad + shown.defaultCol * (cellW + gap) + cellW / 2f)
+        }
         val left = wanted.coerceIn(0f, (g.totalWidth - width).coerceAtLeast(0f))
-        val top = g.top[index] - dp(4f) - height
-        overlay.popupRow.intValue = spec.defaultRow
-        overlay.popupCol.intValue = spec.defaultCol
-        overlay.popup = PopupUi(spec, index, left, top, cellW, cellH, gap, pad)
+        // Never higher than one cell above the key area, so it stays inside the keyboard window (over the strip).
+        // Tuş alanının bir hücreden fazla üstüne çıkmaz; klavye penceresinin içinde (şeridin üstünde) kalır.
+        val top = (g.top[index] - dp(4f) - height).coerceAtLeast(-cellH)
+        overlay.popupRow.intValue = shown.defaultRow
+        overlay.popupCol.intValue = shown.defaultCol
+        overlay.popup = PopupUi(shown, index, left, top, cellW, cellH, gap, pad)
     }
 
     // ---- Move / Hareket ----
 
     private fun move(id: Long, x: Float, y: Float, t: Long) {
         val touch = touches[id] ?: return
+        touch.lastX = x
+        touch.lastY = y
         val g = geometry ?: return
         when (touch.mode) {
             Mode.KEY -> moveKey(touch, g, x, y, t)
             Mode.POPUP -> {
                 val popup = overlay.popup ?: return
-                val row = popup.rowAt(y)
+                val (row, col) = popup.cellFor(x - touch.popupX, y - touch.popupY)
                 overlay.popupRow.intValue = row
-                overlay.popupCol.intValue = popup.colAt(x, row)
+                overlay.popupCol.intValue = col
             }
             Mode.SPACE_CURSOR -> {
                 val steps = Gestures.cursorSteps(x - touch.anchorX, dp(Gestures.CURSOR_STEP_DP))
@@ -400,9 +419,8 @@ internal class TouchHandler(private val overlay: OverlayState) {
                 val popup = overlay.popup
                 overlay.popup = null
                 if (popup != null) {
-                    val row = popup.rowAt(y)
-                    val text = popup.spec.rows[row][popup.colAt(x, row)]
-                    emit(KeyAction.Text(text))
+                    val (row, col) = popup.cellFor(x - touch.popupX, y - touch.popupY)
+                    emit(KeyAction.Text(popup.spec.rows[row][col]))
                 }
             }
             Mode.SPACE_CURSOR -> overlay.cursorKey.intValue = -1
