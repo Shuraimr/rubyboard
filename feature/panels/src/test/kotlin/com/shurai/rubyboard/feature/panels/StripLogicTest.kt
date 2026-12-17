@@ -75,10 +75,6 @@ class StripLogicTest {
         assertEquals(1f, surfaceAlpha(KeyboardSettings(background = KeyboardBackground.IMAGE, keyOpacityPercent = 140)), 0f)
     }
 
-    @Test fun centreFirstPutsBestInMiddle() {
-        assertEquals(listOf("b", "a", "c"), centreFirst(listOf("a", "b", "c")))
-        assertEquals(listOf(null, "a", null), centreFirst(listOf("a")))
-    }
 
     @Test fun stripSurfaceSolidOnThemeTranslucentButReadableOnImage() {
         assertEquals(1f, stripSurfaceAlpha(null), 0f)
@@ -105,14 +101,56 @@ class StripLogicTest {
         assertFalse(CLIP_MASK.contains("h"))
     }
 
-    @Test fun suggestionContainers() {
-        assertEquals(SuggestionContainer.NONE, suggestionContainer(null, primary = true))
-        assertEquals(SuggestionContainer.PRIMARY, suggestionContainer(Suggestion("merhaba"), primary = true))
-        assertEquals(SuggestionContainer.NONE, suggestionContainer(Suggestion("merhaba"), primary = false))
-        // Autocorrect wins wherever it sits. / Otomatik düzeltme nerede olursa olsun öne geçer.
-        assertEquals(SuggestionContainer.AUTOCORRECT, suggestionContainer(Suggestion("merhaba", isAutoCorrect = true), primary = false))
-        assertEquals(SuggestionContainer.AUTOCORRECT, suggestionContainer(Suggestion("merhaba", isAutoCorrect = true), primary = true))
-        assertEquals(SuggestionContainer.PRIMARY, suggestionContainer(Suggestion("mrh", isVerbatim = true), primary = true))
+    @Test fun stripModePriorities() {
+        val sug = StripContent.Suggestions(listOf(Suggestion("merhaba")))
+        val offer = StripContent.ClipboardOffer("x")
+        val header = StripContent.PanelHeader(Panel.CLIPBOARD)
+        assertEquals(StripMode.IDLE, stripMode(StripContent.Toolbar, hasSelection = false, toolsOpen = false))
+        assertEquals(StripMode.SUGGESTIONS, stripMode(sug, hasSelection = false, toolsOpen = false))
+        // An empty list is idle, not a blank row. / Boş liste boş satır değil, boşta.
+        assertEquals(StripMode.IDLE, stripMode(StripContent.Suggestions(emptyList()), hasSelection = false, toolsOpen = false))
+        assertEquals(StripMode.OFFER, stripMode(offer, hasSelection = false, toolsOpen = false))
+        // Selection replaces idle chips and suggestions, not a clip offer. / Seçim boşta ve önerilerin yerini alır, pano önerisinin değil.
+        assertEquals(StripMode.SELECTION, stripMode(StripContent.Toolbar, hasSelection = true, toolsOpen = false))
+        assertEquals(StripMode.SELECTION, stripMode(sug, hasSelection = true, toolsOpen = false))
+        assertEquals(StripMode.OFFER, stripMode(offer, hasSelection = true, toolsOpen = false))
+        // "⋯" wins over every context, a panel header over everything. / "⋯" her bağlamı geçer, panel başlığı her şeyi.
+        assertEquals(StripMode.TOOLS, stripMode(offer, hasSelection = true, toolsOpen = true))
+        assertEquals(StripMode.HEADER, stripMode(header, hasSelection = true, toolsOpen = true))
+    }
+
+    @Test fun stripModeKeySeparatesHeaders() {
+        val h1 = stripModeKey(StripMode.HEADER, StripContent.PanelHeader(Panel.CLIPBOARD))
+        val h2 = stripModeKey(StripMode.HEADER, StripContent.PanelHeader(Panel.TEXT_EDIT))
+        assertNotEquals(h1, h2)
+        assertEquals(
+            stripModeKey(StripMode.SUGGESTIONS, StripContent.Suggestions(listOf(Suggestion("a")))),
+            stripModeKey(StripMode.SUGGESTIONS, StripContent.Suggestions(listOf(Suggestion("b")))),
+        )
+    }
+
+    @Test fun clipChipCountHidesZeroAndOff() {
+        assertEquals(3, clipChipCount(3, historyOn = true))
+        assertEquals(null, clipChipCount(0, historyOn = true))
+        assertEquals(null, clipChipCount(3, historyOn = false))
+    }
+
+    @Test fun suggestionChipOrderAutocorrectFirstVerbatimLast() {
+        val auto = Suggestion("merhaba", isAutoCorrect = true)
+        val verb = Suggestion("merh", isVerbatim = true)
+        val other = Suggestion("merhabalar")
+        assertEquals(listOf(auto, other, verb), suggestionChipOrder(listOf(verb, other, auto)))
+        assertEquals(listOf(other, verb), suggestionChipOrder(listOf(verb, other, Suggestion(" "), other)))
+        assertTrue(suggestionChipOrder(emptyList()).isEmpty())
+    }
+
+    @Test fun chipStyles() {
+        assertEquals(ChipStyle.TONAL, suggestionChipStyle(Suggestion("merhaba", isAutoCorrect = true)))
+        assertEquals(ChipStyle.OUTLINED, suggestionChipStyle(Suggestion("merhabalar")))
+        assertEquals(ChipStyle.OUTLINED, suggestionChipStyle(Suggestion("merh", isVerbatim = true)))
+        assertEquals(CompactWord.AUTOCORRECT, compactWord(Suggestion("merhaba", isAutoCorrect = true)))
+        assertEquals(CompactWord.PLAIN, compactWord(Suggestion("merhabalar")))
+        assertEquals(CompactWord.VERBATIM, compactWord(Suggestion("merh", isVerbatim = true)))
     }
 
     @Test fun clipSearchXClearsFirstThenGoesBack() {

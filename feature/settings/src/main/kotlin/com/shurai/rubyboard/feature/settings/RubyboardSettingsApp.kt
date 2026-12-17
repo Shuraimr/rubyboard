@@ -84,6 +84,7 @@ fun RubyboardSettingsApp(
         scheme = s.colorScheme,
         font = s.font,
         animations = s.animations,
+        iconPack = s.iconPack,
     ) {
         Box(
             modifier

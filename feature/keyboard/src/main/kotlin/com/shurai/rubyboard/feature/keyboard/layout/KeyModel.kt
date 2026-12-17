@@ -22,8 +22,6 @@ enum class KeyKind {
     /** Back to letters (ABC). / Harflere dön (ABC). */
     LETTERS,
     EMOJI,
-    /** Globe: next language or next IME. / Küre: sonraki dil ya da sonraki klavye. */
-    LANGUAGE,
 }
 
 /** How the key is painted (Figma "Tuş" variants). / Tuşun boyanışı (Figma "Tuş" türleri). */
@@ -79,6 +77,11 @@ data class KeyDef(
     val weight: Float = 1f,
     /** Lower-case letter for the glide decoder, null for non-letters. / Kaydırma çözücüsü için küçük harf. */
     val glideChar: Char? = null,
+    /**
+     * Draw no label (the left half of the split space bar: the language name sits once, on the right half).
+     * Etiket çizme (bölünmüş boşluğun sol yarısı: dil adı bir kez, sağ yarıda durur).
+     */
+    val bare: Boolean = false,
 )
 
 /**
@@ -93,8 +96,18 @@ data class KeyRow(
     val keys: List<KeyDef>,
     val pad: Float = 0f,
     val heightFactor: Float = 1f,
+    /**
+     * Split keyboard (landscape, Figma T5-4 Variant 2): index of the first key of the right half; -1 = one
+     * piece. Each half fills its own band, so the two halves are measured separately.
+     * Bölünmüş klavye (yatay, Figma T5-4 Varyant 2): sağ yarının ilk tuşunun indeksi; -1 = tek parça. Her yarı
+     * kendi bandını doldurur; iki yarı ayrı ölçülür.
+     */
+    val splitAt: Int = -1,
 ) {
     val units: Float get() = keys.sumOf { it.weight.toDouble() }.toFloat() + pad * 2
+    val isSplit: Boolean get() = splitAt >= 0
+    val leftUnits: Float get() = keys.take(splitAt.coerceAtLeast(0)).sumOf { it.weight.toDouble() }.toFloat()
+    val rightUnits: Float get() = keys.drop(splitAt.coerceAtLeast(0)).sumOf { it.weight.toDouble() }.toFloat()
 }
 
 @Immutable
@@ -103,4 +116,5 @@ data class KeyLayout(
     val rows: List<KeyRow>,
 ) {
     val keyCount: Int get() = rows.sumOf { it.keys.size }
+    val isSplit: Boolean get() = rows.any { it.isSplit }
 }

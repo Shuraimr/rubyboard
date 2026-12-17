@@ -2,11 +2,15 @@
 // Why not feature:keyboard: settings must not depend on the IME module; a token-only drawing is enough to judge
 // theme, corners, borders, height, layout and one-handed width, and it follows every change instantly.
 // Round 2: also colour scheme (via RubyTheme), key font, label size and the background image with dim/key opacity.
+// Round 5: icons come from the chosen icon pack, bottom row ?123 · , · emoji · space · . · enter (no globe), strip
+// with context chips (Konsept A) instead of the microphone.
 //
 // Görünüm ekranı (A05 "canlı önizleme") ve ana liste kartı (A02 "mini önizleme") için durağan klavye resmi.
 // Neden feature:keyboard değil: ayarlar IME modülüne bağlanmamalı; yalnız token'larla çizim tema, köşe, kenar,
 // yükseklik, düzen ve tek el genişliğini görmeye yeter ve her değişikliği anında izler.
 // 2. tur: renk şeması (RubyTheme ile), tuş yazı tipi, yazı boyutu ve karartma/tuş opaklığıyla arka plan resmi de.
+// 5. tur: simgeler seçilen simge paketinden, alt sıra ?123 · , · emoji · boşluk · . · giriş (küre yok), mikrofon yerine
+// bağlam çipli şerit (Konsept A).
 package com.shurai.rubyboard.feature.settings.ui
 
 import androidx.compose.foundation.Image
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,8 +45,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.shurai.rubyboard.core.designsystem.icon.RubyIcons
-import com.shurai.rubyboard.core.designsystem.icon.SettingsIcons
+import androidx.compose.ui.res.stringResource
+import com.shurai.rubyboard.core.designsystem.icon.IconPacks
+import com.shurai.rubyboard.core.designsystem.icon.RubyGlyph
+import com.shurai.rubyboard.core.model.IconPack
+import com.shurai.rubyboard.feature.settings.R
 import com.shurai.rubyboard.core.designsystem.theme.RubyTheme
 import com.shurai.rubyboard.core.designsystem.theme.fontFamily
 import com.shurai.rubyboard.core.model.KeyboardSettings
@@ -110,6 +116,10 @@ internal fun KeyboardPreview(
     val keyAlpha = if (backgroundImage != null) settings.keyOpacityPercent.coerceIn(40, 100) / 100f else 1f
     val rows = rowsFor(settings)
     val oneHanded = !mini && settings.oneHanded != OneHandedMode.OFF
+    // Read the pack from the settings value, not the theme, so the preview follows a tap on a pack tile at once.
+    // Paket temadan değil ayar değerinden okunur; önizleme paket kutucuğuna dokunmayı hemen izler.
+    val pack = settings.iconPack
+    fun icon(glyph: RubyGlyph) = IconPacks.icon(pack, glyph)
 
     Box(
         modifier
@@ -130,7 +140,7 @@ internal fun KeyboardPreview(
                 .fillMaxWidth()
                 .padding(horizontal = if (mini) 3.dp else 6.dp, vertical = if (mini) 3.dp else 6.dp),
         ) {
-            if (!mini) SuggestionStrip(settings.activeLanguage, family)
+            if (!mini) SuggestionStrip(settings.activeLanguage, family, pack)
             Box(
                 Modifier.fillMaxWidth(),
                 contentAlignment = when (settings.oneHanded) {
@@ -150,7 +160,7 @@ internal fun KeyboardPreview(
                     rows.forEachIndexed { i, row ->
                         val hints = !mini && settings.keyHints
                         KeyRow(ctx) {
-                            if (i == 2) Key(ctx, icon = SettingsIcons.ShiftArrow, kind = KeyKind.FUNCTION, weight = 1.5f)
+                            if (i == 2) Key(ctx, icon = icon(RubyGlyph.SHIFT), kind = KeyKind.FUNCTION, weight = 1.5f)
                             // Row 2 of a 9-key EN layout is centred with half-key spacers. / 9 tuşlu satır yarım boşlukla ortalanır.
                             val pad = if (i == 1 && row.length < rows[0].length) (rows[0].length - row.length) / 2f else 0f
                             if (pad > 0f) Spacer(Modifier.weight(pad))
@@ -164,17 +174,16 @@ internal fun KeyboardPreview(
                                 Key(ctx, ch.toString(), hint = hint)
                             }
                             if (pad > 0f) Spacer(Modifier.weight(pad))
-                            if (i == 2) Key(ctx, icon = SettingsIcons.Backspace, kind = KeyKind.FUNCTION, weight = 1.5f)
+                            if (i == 2) Key(ctx, icon = icon(RubyGlyph.BACKSPACE), kind = KeyKind.FUNCTION, weight = 1.5f)
                         }
                     }
                     KeyRow(ctx) {
                         Key(ctx, "?123", kind = KeyKind.FUNCTION, weight = 1.5f, small = true)
                         Key(ctx, ",")
-                        if (settings.showEmojiKey) Key(ctx, icon = SettingsIcons.Mood, kind = KeyKind.FUNCTION)
-                        if (settings.showLanguageKey) Key(ctx, icon = RubyIcons.Public, kind = KeyKind.FUNCTION)
+                        if (settings.showEmojiKey) Key(ctx, icon = icon(RubyGlyph.MOOD), kind = KeyKind.FUNCTION)
                         Key(ctx, spaceLabel, weight = 5f, small = true, dim = true)
                         Key(ctx, ".")
-                        Key(ctx, icon = SettingsIcons.KeyboardReturn, kind = KeyKind.ENTER, weight = 1.5f)
+                        Key(ctx, icon = icon(RubyGlyph.RETURN), kind = KeyKind.ENTER, weight = 1.5f)
                     }
                 }
             }
@@ -263,35 +272,46 @@ private fun RowScope.Key(
     }
 }
 
-/** Suggestion strip as in A05 (apps icon, three words with the middle one bold, mic). / A05'teki öneri şeridi. */
+/**
+ * Strip as in Figma T5-5 (Konsept A): a tonal autocorrect chip, a neutral clipboard chip and the settings button.
+ * Figma T5-5'teki şerit (Konsept A): tonlu otomatik düzeltme çipi, nötr pano çipi ve ayarlar düğmesi.
+ */
 @Composable
-private fun SuggestionStrip(language: Language, family: FontFamily) {
+private fun SuggestionStrip(language: Language, family: FontFamily, pack: IconPack) {
     val c = RubyTheme.colors
-    val words = if (language == Language.TR) listOf("merh", "merhaba", "merhabalar") else listOf("hell", "hello", "help")
+    val word = if (language == Language.TR) "merhaba" else "hello"
     Row(
         Modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .padding(horizontal = 6.dp),
+            .height(48.dp)
+            .padding(start = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(RubyIcons.GridView, null, tint = c.yazi2, modifier = Modifier.size(20.dp))
-        words.forEachIndexed { i, w ->
-            if (i > 0) Box(Modifier.width(1.dp).height(16.dp).background(c.kenar))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Text(
-                    w,
-                    style = TextStyle(
-                        fontFamily = family,
-                        fontSize = 15.sp,
-                        fontWeight = if (i == 1) FontWeight.SemiBold else FontWeight.Normal,
-                        color = c.yazi,
-                    ),
-                    maxLines = 1,
-                )
-            }
+        StripChip(IconPacks.icon(pack, RubyGlyph.CHECK), word, c.ton, c.tonUstu, family)
+        StripChip(IconPacks.icon(pack, RubyGlyph.PASTE), stringResource(R.string.set_preview_clip_chip, 3), c.yuzey3, c.yazi, family)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(IconPacks.icon(pack, RubyGlyph.SETTINGS), null, tint = c.yazi, modifier = Modifier.size(24.dp))
         }
-        Icon(RubyIcons.Mic, null, tint = c.yazi2, modifier = Modifier.size(20.dp))
     }
-    Spacer(Modifier.height(4.dp).background(Color.Transparent))
+    // Hairline under the strip, as on the keyboard. / Klavyedeki gibi şeridin altında ince çizgi.
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.kenar))
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun StripChip(icon: ImageVector, text: String, bg: Color, fg: Color, family: FontFamily) {
+    Row(
+        Modifier
+            .height(32.dp)
+            .clip(RubyTheme.corners.pill)
+            .background(bg)
+            .padding(start = 10.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
+        Text(text, style = TextStyle(fontFamily = family, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = fg), maxLines = 1)
+    }
 }

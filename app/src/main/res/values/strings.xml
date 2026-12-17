@@ -6,4 +6,6 @@
     <string name="subtype_en">English (US)</string>
 
     <string name="about_updates_missing">RUBY launcher is not installed</string>
+    <string name="island_clipboard">Clipboard</string>
+    <string name="island_hide">Hide keyboard</string>
 </resources>

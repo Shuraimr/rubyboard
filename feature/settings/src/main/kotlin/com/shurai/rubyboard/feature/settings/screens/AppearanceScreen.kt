@@ -1,9 +1,11 @@
-// A05 Appearance: live keyboard preview, theme segment, colour scheme swatches + dynamic colour, key font and label
-// size, background (theme or picture with dim and key opacity), height and corner sliders, key borders, one-handed
-// default, motion. Sliders preview while dragging (the whole page re-themes) and save once on release.
-// A05 Görünüm: canlı klavye önizlemesi, tema segmenti, renk şeması örnekleri + dinamik renk, tuş yazı tipi ve yazı
-// boyutu, arka plan (tema ya da karartma ve tuş opaklığıyla resim), yükseklik ve köşe kaydırıcıları, tuş kenarı,
-// tek el varsayılanı, hareket. Kaydırıcılar sürüklerken önizler (tüm sayfa yeniden temalanır), bırakınca bir kez kaydeder.
+// A05 Appearance: live keyboard preview, icon pack tiles, theme segment, colour scheme swatches + dynamic colour, key
+// font and label size, background (theme or picture with dim and key opacity), height and corner sliders, key borders,
+// one-handed default, landscape split, motion. Sliders preview while dragging (the whole page re-themes) and save once
+// on release. Round 5 (Figma T5-5, T5-4) added the icon pack tiles and the landscape split switch.
+// A05 Görünüm: canlı klavye önizlemesi, simge paketi kutucukları, tema segmenti, renk şeması örnekleri + dinamik renk,
+// tuş yazı tipi ve yazı boyutu, arka plan (tema ya da karartma ve tuş opaklığıyla resim), yükseklik ve köşe
+// kaydırıcıları, tuş kenarı, tek el varsayılanı, yatay bölünme, hareket. Kaydırıcılar sürüklerken önizler (tüm sayfa
+// yeniden temalanır), bırakınca bir kez kaydeder. 5. tur (Figma T5-5, T5-4) simge paketi ve yatay bölünmeyi ekledi.
 package com.shurai.rubyboard.feature.settings.screens
 
 import androidx.compose.foundation.BorderStroke
@@ -65,6 +67,8 @@ import com.shurai.rubyboard.feature.settings.R
 import com.shurai.rubyboard.feature.settings.SettingsController
 import com.shurai.rubyboard.feature.settings.logic.SettingsRules
 import com.shurai.rubyboard.feature.settings.ui.BackgroundBitmap
+import com.shurai.rubyboard.feature.settings.ui.FootNote
+import com.shurai.rubyboard.feature.settings.ui.IconPackGrid
 import com.shurai.rubyboard.feature.settings.ui.GroupCard
 import com.shurai.rubyboard.feature.settings.ui.GroupHeader
 import com.shurai.rubyboard.feature.settings.ui.KeyboardPreview
@@ -104,6 +108,13 @@ internal fun AppearanceScreen(controller: SettingsController, onPickImage: () ->
                 backgroundImage = previewImage,
             )
         }
+
+        // Icon pack / Simge paketi
+        item { GroupHeader(stringResource(R.string.set_icon_pack_header)) }
+        item(key = "icon-packs") {
+            IconPackGrid(selected = s.iconPack, onSelect = { p -> controller.set { it.copy(iconPack = p) } })
+        }
+        item { FootNote(stringResource(R.string.set_icon_pack_note)) }
 
         // Theme / Tema
         item { GroupHeader(stringResource(R.string.set_theme_header)) }
@@ -275,6 +286,20 @@ internal fun AppearanceScreen(controller: SettingsController, onPickImage: () ->
                 selected = modes.indexOf(s.oneHanded),
                 onSelect = { i -> controller.set { it.copy(oneHanded = modes[i]) } },
             )
+        }
+
+        // Landscape / Yatay ekran
+        item { GroupHeader(stringResource(R.string.set_landscape_header)) }
+        item {
+            GroupCard {
+                row {
+                    SwitchRow(
+                        stringResource(R.string.set_landscape_split), s.landscapeSplitInFullscreen,
+                        { v -> controller.set { it.copy(landscapeSplitInFullscreen = v) } },
+                        SettingsIcons.Smartphone, stringResource(R.string.set_landscape_split_summary),
+                    )
+                }
+            }
         }
 
         // Motion / Hareket

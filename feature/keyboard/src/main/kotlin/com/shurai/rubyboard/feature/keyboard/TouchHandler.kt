@@ -180,7 +180,7 @@ internal class TouchHandler(private val overlay: OverlayState) {
                 showPreview(index, key)
                 if (key.popup != null) startLongPress(touch)
             }
-            KeyKind.SPACE, KeyKind.LANGUAGE -> startLongPress(touch)
+            KeyKind.SPACE -> startLongPress(touch)
             KeyKind.DELETE -> startRepeat(touch)
             else -> Unit
         }
@@ -220,11 +220,22 @@ internal class TouchHandler(private val overlay: OverlayState) {
         val g = geometry ?: return
         val key = g.keys.getOrNull(touch.key) ?: return
         when (key.kind) {
-            KeyKind.SPACE, KeyKind.LANGUAGE -> {
-                touch.mode = Mode.DONE
-                overlay.setPressed(touch.key, false)
+            // The globe key is gone (Figma T5-2): long-press on space opens the language list when there are
+            // two or more languages; with one it turns space into a cursor trackpad, as a sideways slide does.
+            // Küre tuşu kalktı (Figma T5-2): boşluğa uzun basmak 2+ dil varken dil listesini açar; tek dilde
+            // boşluğu, yana kaydırma gibi, imleç trackpad'ine çevirir.
+            KeyKind.SPACE -> {
                 emit(KeyAction.KeyDownFeedback)
-                emit(KeyAction.OpenPanel(Panel.LANGUAGES))
+                if (settings.languages.size > 1) {
+                    touch.mode = Mode.DONE
+                    overlay.setPressed(touch.key, false)
+                    emit(KeyAction.OpenPanel(Panel.LANGUAGES))
+                } else {
+                    touch.mode = Mode.SPACE_CURSOR
+                    touch.anchorX = touch.lastX
+                    touch.emitted = 0
+                    overlay.cursorKey.intValue = touch.key
+                }
             }
             KeyKind.CHAR -> {
                 // Long-press ignores the adaptive guess: the popup belongs to the key really under the finger.
@@ -464,7 +475,6 @@ internal class TouchHandler(private val overlay: OverlayState) {
         KeyKind.SYMBOLS_2 -> KeyAction.ShowPage(KeyPage.SYMBOLS_2)
         KeyKind.LETTERS -> KeyAction.ShowPage(KeyPage.LETTERS)
         KeyKind.EMOJI -> KeyAction.OpenPanel(Panel.EMOJI)
-        KeyKind.LANGUAGE -> languageAction(settings, state)
         KeyKind.SHIFT -> null
     }
 
@@ -482,19 +492,6 @@ internal class TouchHandler(private val overlay: OverlayState) {
         const val SWIPE_UP_RATIO = 1.5f
     }
 }
-
-/**
- * Globe: next language when the language key is on and there are several, otherwise next IME.
- * Küre: dil tuşu açık ve birden çok dil varsa sonraki dil, yoksa sonraki klavye.
- */
-internal fun languageAction(settings: KeyboardSettings, state: KeyboardState): KeyAction =
-    if (settings.showLanguageKey && settings.languages.size > 1) {
-        KeyAction.SwitchLanguage(null)
-    } else if (state.canSwitchIme) {
-        KeyAction.SwitchIme
-    } else {
-        KeyAction.SwitchLanguage(null)
-    }
 
 /** Finger travel (dp) before the long-press selection starts following the finger. / Seçimin parmağı izlemesi için gereken yol. */
 private const val POPUP_SLOP_DP = 10f

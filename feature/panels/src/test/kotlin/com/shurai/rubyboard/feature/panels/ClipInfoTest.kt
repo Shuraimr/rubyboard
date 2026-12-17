@@ -62,9 +62,4 @@ class ClipInfoTest {
         assertEquals("a b\nc\nd", clipPreview("  a   b \n\n c\nd\ne"))
         assertEquals(301, clipPreview("x".repeat(1000)).length)
     }
-
-    @Test fun centreFirstOrder() {
-        assertEquals(listOf("b", "a", "c"), centreFirst(listOf("a", "b", "c")))
-        assertEquals(listOf(null, "a", null), centreFirst(listOf("a")))
-    }
 }

@@ -11,7 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.shurai.rubyboard.core.designsystem.icon.ActiveIconPack
+import com.shurai.rubyboard.core.designsystem.icon.LocalIconPack
 import com.shurai.rubyboard.core.model.ColorSchemeId
+import com.shurai.rubyboard.core.model.IconPack
 import com.shurai.rubyboard.core.model.KeyboardFont
 
 private val LocalRubyColors = staticCompositionLocalOf { TelaDark }
@@ -40,12 +43,19 @@ object RubyTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalRubyMotion.current
+
+    /** Icon pack chosen in settings (Figma T5-5). / Ayarlarda seçilen simge paketi (Figma T5-5). */
+    val iconPack: IconPack
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalIconPack.current
 }
 
 /**
  * @param dark null follows the system. / null sistemi izler.
  * @param dynamic Material You colours instead of tela. / tela yerine Material You renkleri.
  * @param cornerPercent 0..100, same scale as the launcher's corner setting. / 0..100, launcher köşe ayarıyla aynı ölçek.
+ * @param iconPack icons of keys, strip and panels. / Tuş, şerit ve panel simgeleri.
  */
 @Composable
 fun RubyTheme(
@@ -55,6 +65,7 @@ fun RubyTheme(
     scheme: ColorSchemeId = ColorSchemeId.TELA,
     font: KeyboardFont = KeyboardFont.INTER,
     animations: Boolean = true,
+    iconPack: IconPack = IconPack.MATERIAL_ROUNDED,
     content: @Composable () -> Unit,
 ) {
     val isDark = dark ?: isSystemInDarkTheme()
@@ -74,12 +85,16 @@ fun RubyTheme(
         android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
     }
     val shapes = remember(corners) { corners.toMaterialShapes() }
+    // Written before the content composes, so KeyboardIcons/PanelIcons read the new pack in this same pass.
+    // İçerik çizilmeden önce yazılır; KeyboardIcons/PanelIcons yeni paketi aynı geçişte okur.
+    ActiveIconPack.set(iconPack)
 
     CompositionLocalProvider(
         LocalRubyColors provides colors,
         LocalRubyCorners provides corners,
         LocalRubyIsDark provides isDark,
         LocalRubyMotion provides (animations && systemAnimations),
+        LocalIconPack provides iconPack,
     ) {
         MaterialTheme(colorScheme = materialScheme, typography = typography, shapes = shapes, content = content)
     }

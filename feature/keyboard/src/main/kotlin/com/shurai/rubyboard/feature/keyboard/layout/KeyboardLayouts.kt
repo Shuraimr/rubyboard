@@ -19,7 +19,13 @@ data class LayoutParams(
     val upper: Boolean = false,
     val numberRow: Boolean = false,
     val emojiKey: Boolean = true,
-    val languageKey: Boolean = false,
+    /**
+     * Landscape split keyboard (Figma T5-4 Variant 2): letters and symbols in two thumb halves. The number
+     * and phone pads stay in one piece.
+     * Yatay bölünmüş klavye (Figma T5-4 Varyant 2): harfler ve semboller iki başparmak yarısında. Sayı ve
+     * telefon tuş takımları tek parça kalır.
+     */
+    val split: Boolean = false,
     /**
      * Turkish is one of the user's languages. On the English layout this puts ç ğ ı ö ş ü first on long-press
      * and in the corner hints, because Turkish users who type on English QWERTY reach them that way.
@@ -66,12 +72,14 @@ object KeyboardLayouts {
         if (language == Language.TR) text.uppercase(TR_LOCALE) else text.uppercase(Locale.ROOT)
 
     fun build(p: LayoutParams): KeyLayout = when (p.page) {
-        KeyPage.LETTERS -> letters(p)
-        KeyPage.SYMBOLS_1 -> symbols1(p)
-        KeyPage.SYMBOLS_2 -> symbols2(p)
+        KeyPage.LETTERS -> letters(p).splitIf(p)
+        KeyPage.SYMBOLS_1 -> symbols1(p).splitIf(p)
+        KeyPage.SYMBOLS_2 -> symbols2(p).splitIf(p)
         KeyPage.NUMBER -> numberPad()
         KeyPage.PHONE -> phonePad()
     }
+
+    private fun KeyLayout.splitIf(p: LayoutParams): KeyLayout = if (p.split) split(this, p) else this
 
     // ---- Letters / Harfler ----
 
@@ -160,11 +168,13 @@ object KeyboardLayouts {
     )
 
     /**
-     * ?123/ABC, comma (or the field key), emoji, globe, space, period, .com, enter. Space takes the rest
-     * of [BOTTOM_UNITS], so hiding emoji or globe widens space instead of the other keys.
+     * ?123/ABC, comma (or the field key), emoji, space, period, .com, enter (Figma T5-2 "emoji ayrı tuş":
+     * 1.5 · 1 · 1 · 6 · 1 · 1.5). There is no globe or IME-switch key any more: long-press on space opens the
+     * language list. Space takes the rest of [BOTTOM_UNITS], so hiding emoji widens space, not the other keys.
      *
-     * ?123/ABC, virgül (ya da alan tuşu), emoji, küre, boşluk, nokta, .com, giriş. Boşluk [BOTTOM_UNITS]'tan
-     * kalanı alır; emoji ya da küre gizlenince diğer tuşlar değil boşluk genişler.
+     * ?123/ABC, virgül (ya da alan tuşu), emoji, boşluk, nokta, .com, giriş (Figma T5-2 "emoji ayrı tuş":
+     * 1,5 · 1 · 1 · 6 · 1 · 1,5). Küre ve klavye değiştirme tuşu artık yok: boşluğa uzun basmak dil listesini
+     * açar. Boşluk [BOTTOM_UNITS]'tan kalanı alır; emoji gizlenince diğer tuşlar değil boşluk genişler.
      */
     private fun bottomRow(
         p: LayoutParams,
@@ -184,7 +194,6 @@ object KeyboardLayouts {
             add(modeKey)
             add(charKey(leftText, p, hint = null))
             if (p.emojiKey) add(KeyDef(KeyKind.EMOJI, KeyStyle.FUNCTION))
-            if (p.languageKey) add(KeyDef(KeyKind.LANGUAGE, KeyStyle.FUNCTION))
         }
         val after = buildList {
             add(
@@ -213,6 +222,81 @@ object KeyboardLayouts {
         val used = (before + after).sumOf { it.weight.toDouble() }.toFloat()
         val space = KeyDef(KeyKind.SPACE, KeyStyle.SPACE, weight = (BOTTOM_UNITS - used).coerceAtLeast(2f))
         return KeyRow(before + space + after)
+    }
+
+    // ---- Split (landscape) / Bölünmüş (yatay) ----
+
+    // Bottom-row weights of the split halves, from Figma T5-4 Variant 2 (unit = one 56.8 dp key + 4 dp gap).
+    // Bölünmüş yarıların alt satır ağırlıkları, Figma T5-4 Varyant 2'den (birim = 56,8 dp tuş + 4 dp boşluk).
+    private const val SPLIT_MODE = 1.25f
+    private const val SPLIT_COMMA = 0.85f
+    private const val SPLIT_EMOJI = 0.9f
+    private const val SPLIT_PERIOD = 0.85f
+    private const val SPLIT_DOMAIN = 1.25f
+    private const val SPLIT_ENTER = 1.4f
+
+    /**
+     * Cuts a one-piece page into two thumb halves. Each key row splits at ceil(n/2) (EN: q–t | y–p, a–g | h–l);
+     * the shorter right half of the middle letter row gets an apostrophe, and the shift row keeps shift on the
+     * left and moves delete to the right, wide enough to even the halves. The bottom row becomes
+     * ?123 , emoji space | space . enter, each space filling its half.
+     *
+     * Tek parça sayfayı iki başparmak yarısına böler. Her tuş satırı ceil(n/2)'de bölünür (EN: q–t | y–p,
+     * a–g | h–l); orta harf satırının kısa kalan sağ yarısına kesme işareti eklenir; shift satırında shift solda
+     * kalır, sil sağa geçer ve yarıları eşitleyecek kadar geniştir. Alt satır ?123 , emoji boşluk | boşluk . giriş
+     * olur; her boşluk kendi yarısını doldurur.
+     */
+    private fun split(layout: KeyLayout, p: LayoutParams): KeyLayout {
+        val keyRows = layout.rows.dropLast(1).map { row ->
+            val keys = row.keys
+            val first = keys.first()
+            val last = keys.last()
+            if (first.style == KeyStyle.FUNCTION && last.kind == KeyKind.DELETE) {
+                val core = keys.subList(1, keys.size - 1)
+                val k = (core.size + 1) / 2
+                val left = listOf(first.copy(weight = 1f)) + core.subList(0, k)
+                val right = core.subList(k, core.size)
+                val leftUnits = left.sumOf { it.weight.toDouble() }.toFloat()
+                val rightUnits = right.sumOf { it.weight.toDouble() }.toFloat()
+                val delete = last.copy(weight = (leftUnits - rightUnits).coerceAtLeast(1f))
+                KeyRow(left + right + delete, heightFactor = row.heightFactor, splitAt = left.size)
+            } else {
+                val k = (keys.size + 1) / 2
+                val left = keys.subList(0, k)
+                var right = keys.subList(k, keys.size)
+                if (layout.page == KeyPage.LETTERS && right.size < left.size) right = right + charKey("'", p, hint = null)
+                KeyRow(left + right, heightFactor = row.heightFactor, splitAt = left.size)
+            }
+        }
+        val half = keyRows.maxOf { maxOf(it.leftUnits, it.rightUnits) }
+        return KeyLayout(layout.page, keyRows + splitBottomRow(layout.rows.last(), half))
+    }
+
+    private fun splitBottomRow(row: KeyRow, half: Float): KeyRow {
+        val spaceAt = row.keys.indexOfFirst { it.kind == KeyKind.SPACE }
+        val space = row.keys[spaceAt]
+        val before = row.keys.subList(0, spaceAt).mapIndexed { i, key ->
+            key.copy(
+                weight = when {
+                    i == 0 -> SPLIT_MODE
+                    key.kind == KeyKind.EMOJI -> SPLIT_EMOJI
+                    else -> SPLIT_COMMA
+                },
+            )
+        }
+        val after = row.keys.subList(spaceAt + 1, row.keys.size).map { key ->
+            key.copy(
+                weight = when {
+                    key.kind == KeyKind.ENTER -> SPLIT_ENTER
+                    key.text == ".com" -> SPLIT_DOMAIN
+                    else -> SPLIT_PERIOD
+                },
+            )
+        }
+        fun rest(keys: List<KeyDef>) = (half - keys.sumOf { it.weight.toDouble() }.toFloat()).coerceAtLeast(1f)
+        val left = before + space.copy(weight = rest(before), bare = true)
+        val right = listOf(space.copy(weight = rest(after))) + after
+        return KeyRow(left + right, splitAt = left.size)
     }
 
     // ---- Symbols / Semboller ----

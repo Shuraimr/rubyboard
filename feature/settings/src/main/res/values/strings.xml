@@ -63,7 +63,6 @@
     <string name="set_clip_summary_off">History off</string>
     <string name="set_privacy_title">Privacy</string>
     <string name="set_privacy_summary">No internet permission</string>
-    <string name="set_privacy_summary_incognito">Always incognito</string>
     <string name="set_about_title">About</string>
     <string name="set_about_summary">Version %1$s</string>
     <string name="set_lang_tr">Türkçe</string>
@@ -96,8 +95,6 @@
     <string name="set_lang_tr_layout_header">Turkish layout</string>
     <string name="set_lang_switch_header">Switching language</string>
     <string name="set_lang_longpress_space">Long-press space for the language list</string>
-    <string name="set_lang_key">Show language key</string>
-    <string name="set_lang_key_summary">Globe key next to space</string>
     <string name="set_lang_footnote">Sliding the space bar sideways moves the cursor. The language changes from the list that opens when you long-press space.</string>
     <string name="set_prefs_keys_header">Keys</string>
     <string name="set_prefs_typing_header">While typing</string>
@@ -180,10 +177,7 @@
     <string name="set_clip_clear_confirm_title">Clear clipboard history?</string>
     <string name="set_clip_clear_confirm_text">All items except pinned ones will be deleted.</string>
     <string name="set_learning_header">Learning</string>
-    <string name="set_always_incognito">Always incognito</string>
-    <string name="set_always_incognito_summary">Never learn words or keep clipboard history</string>
     <string name="set_password_no_suggestions">No suggestions in password fields</string>
-    <string name="set_incognito_note">Incognito also turns on by itself when an app asks for it (for example private browser tabs).</string>
     <string name="set_delete_learned">Delete learned data</string>
     <string name="set_delete_learned_summary">Personal dictionary and suggestion history · asks first</string>
     <string name="set_delete_learned_confirm_title">Delete learned data?</string>
@@ -196,7 +190,7 @@
     <string name="set_licence">Licence</string>
     <string name="set_licence_summary">GPL-3.0</string>
     <string name="set_oss_licences">Open-source licences</string>
-    <string name="set_oss_licences_summary">Material icons (Apache-2.0), Inter, Atkinson Hyperlegible, Maple Mono (OFL), FrequencyWords (CC-BY-SA 4.0), Unicode data</string>
+    <string name="set_oss_licences_summary">Material Symbols (Apache-2.0), Lucide (ISC), Phosphor (MIT), Inter, Atkinson Hyperlegible, Maple Mono (OFL), FrequencyWords (CC-BY-SA 4.0), Unicode data</string>
     <string name="set_oss_material_icons">Material icons</string>
     <string name="set_oss_material_icons_licence">Google · Apache License 2.0</string>
     <string name="set_oss_inter">Inter typeface</string>
@@ -264,4 +258,27 @@
     <string name="set_oss_maple">Maple Mono font</string>
     <string name="set_oss_maple_licence">The Maple Mono Project Authors · SIL Open Font License 1.1</string>
     <string name="set_selected">Selected</string>
+    <string name="set_preview_clip_chip">Clipboard · %1$d</string>
+    <string name="set_icon_pack_header">Icon pack</string>
+    <string name="set_icon_pack_material_rounded">Material Symbols Rounded</string>
+    <string name="set_icon_pack_material_sharp">Material Symbols Sharp</string>
+    <string name="set_icon_pack_lucide">Lucide</string>
+    <string name="set_icon_pack_phosphor">Phosphor · Regular</string>
+    <string name="set_icon_pack_material_rounded_summary">Apache-2.0 · soft corners, 2 dp</string>
+    <string name="set_icon_pack_material_sharp_summary">Apache-2.0 · sharp corners, 2 dp</string>
+    <string name="set_icon_pack_lucide_summary">ISC · thin line, 1.5 dp</string>
+    <string name="set_icon_pack_phosphor_summary">MIT · round ends, 1.5 dp</string>
+    <string name="set_icon_pack_note">Icons change together on keys, the strip and panels. Size and colour come from the theme.</string>
+    <string name="set_landscape_header">Landscape</string>
+    <string name="set_landscape_split">Split keyboard (in full-screen apps)</string>
+    <string name="set_landscape_split_summary">In games and other full-screen apps the keys split to both sides so the middle of the screen stays visible</string>
+    <string name="set_oss_material_symbols">Material Symbols icons (Rounded, Sharp)</string>
+    <string name="set_oss_material_symbols_licence">Google LLC · Apache License 2.0 · v0.51.0</string>
+    <string name="set_oss_lucide">Lucide icons</string>
+    <string name="set_oss_lucide_licence">© 2026 Lucide Icons and Contributors · ISC License · v1.94.0</string>
+    <string name="set_oss_phosphor">Phosphor icons</string>
+    <string name="set_oss_phosphor_licence">© 2023 Phosphor Icons · MIT License · v2.1.1</string>
+    <!-- Licence texts stay in English (legal wording). / Lisans metinleri İngilizce kalır (hukuki metin). -->
+    <string name="set_oss_lucide_text" translatable="false">Copyright (c) 2026 Lucide Icons and Contributors\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.\n\nSome Lucide icons derive from Feather. MIT License, Copyright (c) 2013-present Cole Bemis.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</string>
+    <string name="set_oss_phosphor_text" translatable="false">Copyright (c) 2023 Phosphor Icons\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</string>
 </resources>

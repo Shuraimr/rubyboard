@@ -17,9 +17,12 @@
     <string name="kb_key_more_symbols">More symbols</string>
     <string name="kb_key_letters">Letters</string>
     <string name="kb_key_emoji">Emoji</string>
-    <string name="kb_key_language">Switch language</string>
     <string name="kb_one_handed_full">Full size keyboard</string>
     <string name="kb_one_handed_switch">Move keyboard to the other side</string>
+    <string name="kb_side_undo">Undo</string>
+    <string name="kb_side_cursor_left">Move cursor left</string>
+    <string name="kb_side_cursor_right">Move cursor right</string>
+    <string name="kb_side_hide">Hide keyboard</string>
     <string name="kb_cursor">Cursor</string>
     <!-- Language names are always native. / Dil adları hep kendi dilinde. -->
     <string name="kb_lang_tr" translatable="false">Türkçe</string>

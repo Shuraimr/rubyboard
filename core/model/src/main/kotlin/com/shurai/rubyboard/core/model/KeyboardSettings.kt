@@ -16,6 +16,12 @@ enum class TurkishLayout { Q, F, EN_Q }
 
 enum class OneHandedMode { OFF, LEFT, RIGHT }
 
+/**
+ * Bundled icon styles for key and strip icons; each pack keeps its own open licence (see docs).
+ * Tuş ve şerit simgeleri için gömülü simge stilleri; her paket kendi açık lisansını korur (bkz. docs).
+ */
+enum class IconPack { MATERIAL_ROUNDED, MATERIAL_SHARP, LUCIDE, PHOSPHOR }
+
 /** Accent colour families, same names and values as RUBY launcher. / Vurgu renk aileleri, RUBY launcher ile aynı. */
 enum class ColorSchemeId { TELA, YAKUT, GECE, LAVANTA, KEHRIBAR }
 
@@ -84,6 +90,13 @@ data class KeyboardSettings(
      * yanlış tahmin yazmayı zorlaştırabilir; klavye yalnız komşular arasındaki sınırı kaydırır, tuş çekirdeğine dokunmaz.
      */
     val adaptiveHitbox: Boolean = false,
+    /** Icon style for keys and the strip. / Tuş ve şerit simge stili. */
+    val iconPack: IconPack = IconPack.MATERIAL_ROUNDED,
+    /**
+     * In landscape, full-screen apps (games) get the split keyboard so the middle of the screen stays visible.
+     * Yatayda tam ekran uygulamalarda (oyun) bölünmüş klavye; ekranın ortası görünür kalır.
+     */
+    val landscapeSplitInFullscreen: Boolean = true,
     // Sound & vibration / Ses ve titreşim
     val haptics: Boolean = true,
     /** 0..100 */

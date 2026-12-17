@@ -154,7 +154,7 @@ internal fun MainScreen(
                         stringResource(R.string.set_privacy_title),
                         { onOpen(Screen.PRIVACY) },
                         SettingsIcons.Shield,
-                        stringResource(if (s.alwaysIncognito) R.string.set_privacy_summary_incognito else R.string.set_privacy_summary),
+                        stringResource(R.string.set_privacy_summary),
                     )
                 }
                 row {

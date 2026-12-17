@@ -147,9 +147,8 @@ class KeyboardLogicTest {
         assertTrue(email.any { it.text == ".com" })
         val url = KeyboardLayouts.build(LayoutParams(field = FieldType.URL)).rows.last().keys
         assertTrue(url.any { it.text == "/" })
-        val noEmoji = KeyboardLayouts.build(LayoutParams(emojiKey = false, languageKey = true)).rows.last().keys
+        val noEmoji = KeyboardLayouts.build(LayoutParams(emojiKey = false)).rows.last().keys
         assertFalse(noEmoji.any { it.kind == KeyKind.EMOJI })
-        assertTrue(noEmoji.any { it.kind == KeyKind.LANGUAGE })
         assertEquals(12f, noEmoji.sumOf { it.weight.toDouble() }.toFloat(), 0.001f)
         val phone = KeyboardLayouts.build(LayoutParams(page = KeyPage.PHONE))
         assertEquals(listOf("*", "0", "#"), phone.rows.last().keys.take(3).map { it.text })

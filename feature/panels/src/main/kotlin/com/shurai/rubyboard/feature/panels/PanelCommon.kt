@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -97,6 +98,8 @@ internal fun Color.asSurface(): Color {
  * odak / üzerine gelme için standart durum katmanı (dalga, 40 dp daire). [selected] 40 dp göstergeyi ton ile
  * doldurur (tonlu açma/kapama). [badge] küçük bir vurgu noktası çizer (ör. yeni kopya).
  * Neden tam yazi: şerit silik görünüyordu; en güçlü yazı token'ı her yerde kontrastı korur.
+ * [iconTint] overrides it for secondary controls (e.g. the offer's ✕ in yazi2, Figma 272:15259).
+ * [iconTint] ikincil denetimlerde bunu değiştirir (ör. pano önerisinin ✕'i yazi2, Figma 272:15259).
  */
 @Composable
 internal fun StripIconButton(
@@ -109,6 +112,7 @@ internal fun StripIconButton(
     size: Dp = 48.dp,
     iconSize: Dp = 24.dp,
     badge: Boolean = false,
+    iconTint: Color = Color.Unspecified,
 ) {
     val colors = RubyTheme.colors
     val bg by animateColorAsState(
@@ -117,7 +121,11 @@ internal fun StripIconButton(
         label = "stripButtonBg",
     )
     val tint by animateColorAsState(
-        targetValue = if (selected) colors.tonUstu else colors.yazi,
+        targetValue = when {
+            selected -> colors.tonUstu
+            iconTint.isSpecified -> iconTint
+            else -> colors.yazi
+        },
         animationSpec = fadeSpec(MotionMs.SHORT),
         label = "stripButtonTint",
     )

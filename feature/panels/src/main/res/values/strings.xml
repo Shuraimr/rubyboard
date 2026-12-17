@@ -9,15 +9,19 @@
     <string name="panel_toolbar_undo">Undo</string>
     <string name="panel_toolbar_redo">Redo</string>
     <string name="panel_toolbar_settings">Settings</string>
-    <string name="panel_toolbar_voice">Voice typing</string>
-    <string name="panel_toolbar_incognito_on">Incognito mode on</string>
-    <string name="panel_toolbar_incognito_off">Incognito mode</string>
-    <string name="panel_toolbar_show">Show tools</string>
-    <string name="panel_toolbar_hide">Show suggestions</string>
     <string name="panel_toolbar_languages">Languages</string>
     <string name="panel_toolbar_hide_keyboard">Hide keyboard</string>
     <string name="panel_toolbar_clipboard_new">Clipboard, new item</string>
-    <string name="panel_incognito_badge">Incognito</string>
+
+    <string name="panel_chip_clipboard">Clipboard</string>
+    <string name="panel_chip_clipboard_count">Clipboard · %1$d</string>
+    <string name="panel_chip_edit">Edit</string>
+    <string name="panel_chip_pin">Pin</string>
+    <string name="panel_chip_cut">Cut</string>
+    <string name="panel_chip_copy">Copy</string>
+    <string name="panel_chip_select_all">All</string>
+    <string name="panel_strip_all_tools">All tools</string>
+    <string name="panel_strip_close_tools">Close tools</string>
 
     <!-- Suggestions / Öneriler -->
     <string name="panel_suggestion_verbatim">“%1$s”</string>

@@ -243,18 +243,6 @@ class RubyImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryO
         getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
     }
 
-    /** Hands over to the system voice IME (e.g. Google voice typing); we have no recognizer ourselves. / Sistem ses klavyesine geçer. */
-    override fun openVoiceInput() {
-        val imm = getSystemService(InputMethodManager::class.java) ?: return
-        for (ime in imm.enabledInputMethodList) {
-            val subtypes = imm.getEnabledInputMethodSubtypeList(ime, true)
-            val voice = subtypes.firstOrNull { it.mode == "voice" } ?: continue
-            switchInputMethod(ime.id, voice)
-            return
-        }
-        switchIme()
-    }
-
     override fun openSettings() {
         startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

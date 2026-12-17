@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -48,7 +49,6 @@ internal interface ImeHost {
     fun performEditorAction(action: Int)
     fun hideKeyboard()
     fun switchIme()
-    fun openVoiceInput()
     fun openSettings()
     fun feedback()
     fun canSwitchIme(): Boolean
@@ -83,7 +83,6 @@ internal class ImeController(
     private var lastSpaceAt = 0L
     private var suggestJob: Job? = null
     private var noSuggestionsField = false
-    private var userIncognito = false
     private var appIncognito = false
     private var clipOffer: String? = null
     private var learnedDirty = false
@@ -110,7 +109,6 @@ internal class ImeController(
         val field = info.fieldType()
         noSuggestionsField = info.noSuggestions()
         appIncognito = info.wantsIncognito()
-        if (!restarting) userIncognito = false
         _state.update {
             it.copy(
                 page = field.startPage(),
@@ -177,13 +175,10 @@ internal class ImeController(
             is KeyAction.SwitchLanguage -> switchLanguage(action.language)
             KeyAction.SwitchIme -> host.switchIme()
             KeyAction.HideKeyboard -> host.hideKeyboard()
-            KeyAction.Voice -> host.openVoiceInput()
+            // Voice typing and the incognito toggle were removed at the user's request; nothing sends these any more.
+            // Sesle yazma ve gizli mod düğmesi kullanıcının isteğiyle kaldırıldı; artık bunları gönderen yok.
+            KeyAction.Voice, KeyAction.ToggleIncognito -> Unit
             KeyAction.OpenSettings -> host.openSettings()
-            KeyAction.ToggleIncognito -> {
-                userIncognito = !userIncognito
-                _state.update { it.copy(incognito = incognito()) }
-                refreshStrip()
-            }
             is KeyAction.SetOneHanded -> scope.launch { settingsRepository.update { it.copy(oneHanded = action.mode) } }
             is KeyAction.OpenPanel -> openPanel(action.panel)
             KeyAction.ClosePanel -> closePanel()
@@ -220,6 +215,15 @@ internal class ImeController(
             is KeyAction.PinClip -> scope.launch { clipboard.setPinned(action.id, action.pinned) }
             is KeyAction.DeleteClip -> scope.launch { clipboard.delete(action.id) }
             KeyAction.ClearClipboard -> scope.launch { clipboard.clear(keepPinned = true) }
+            KeyAction.PinClipboardOffer -> {
+                val text = clipOffer
+                if (text != null) scope.launch {
+                    clipboard.items.first().firstOrNull { it.text == text }?.let { clipboard.setPinned(it.id, true) }
+                }
+                host.dismissClipboardOffer()
+                clipOffer = null
+                refreshStrip()
+            }
             KeyAction.DismissClipboardOffer -> {
                 host.dismissClipboardOffer()
                 clipOffer = null
@@ -722,7 +726,8 @@ internal class ImeController(
 
     // ---- Helpers / Yardımcılar ------------------------------------------------------------------------
 
-    private fun incognito(): Boolean = userIncognito || appIncognito || settings.alwaysIncognito
+    // Only fields that ask for it (passwords, the app's no-learning flag) are private now. / Yalnız isteyen alanlar gizli.
+    private fun incognito(): Boolean = appIncognito
 
     private fun canCompose(): Boolean {
         val field = _state.value.fieldType

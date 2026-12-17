@@ -6,6 +6,35 @@
 package com.shurai.rubyboard.ime
 
 import android.graphics.BitmapFactory
+import android.content.res.Configuration
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.areStatusBarsVisible
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.shurai.rubyboard.R
+import com.shurai.rubyboard.core.designsystem.icon.KeyboardIcons
+import com.shurai.rubyboard.core.designsystem.icon.PanelIcons
+import com.shurai.rubyboard.core.model.KeyPage
+import com.shurai.rubyboard.core.model.StripContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -53,6 +82,7 @@ import com.shurai.rubyboard.feature.panels.KeyboardStrip
 import com.shurai.rubyboard.feature.panels.LanguagePanel
 import com.shurai.rubyboard.feature.panels.TextEditPanel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KeyboardRoot(
     state: KeyboardState,
@@ -74,6 +104,7 @@ internal fun KeyboardRoot(
         scheme = settings.colorScheme,
         font = settings.font,
         animations = settings.animations,
+        iconPack = settings.iconPack,
     ) {
         val density = LocalDensity.current
         // Fallback until the key area has been measured once (4 rows of ~52 dp). / Ölçülene kadar yedek yükseklik.
@@ -88,11 +119,21 @@ internal fun KeyboardRoot(
             null
         }
         val animate = RubyTheme.animationsEnabled
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // Full-screen apps (games) hide the status bar; the IME window sees the same system-bar state.
+        // Tam ekran uygulamalar (oyunlar) durum çubuğunu gizler; IME penceresi de aynı sistem çubuğu durumunu görür.
+        val fullscreen = !WindowInsets.areStatusBarsVisible
+        val split = landscape && fullscreen && settings.landscapeSplitInFullscreen &&
+            state.page == KeyPage.LETTERS && state.panel == null && search == null && state.clipInput == null
+        // Landscape keyboards float over the app with rounded top corners instead of a hard rectangle.
+        // Yatay klavye sert dikdörtgen yerine yuvarlak üst köşelerle uygulamanın üstünde durur.
+        val shape = if (landscape) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RectangleShape
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.yuzey1),
+                .clip(shape)
+                .background(if (split) Color.Transparent else colors.yuzey1),
         ) {
             if (image != null) {
                 Image(
@@ -119,8 +160,15 @@ internal fun KeyboardRoot(
                     ClipInputStrip(input = clipInput, items = clips, onAction = onAction, modifier = Modifier.fillMaxWidth(), settings = settings)
                 } else if (search != null) {
                     EmojiSearchStrip(query = search, onAction = onAction, modifier = Modifier.fillMaxWidth(), settings = settings)
-                } else {
-                    KeyboardStrip(state = state, settings = settings, onAction = onAction, modifier = Modifier.fillMaxWidth())
+                } else if (!split) {
+                    KeyboardStrip(
+                        state = state,
+                        settings = settings,
+                        onAction = onAction,
+                        modifier = Modifier.fillMaxWidth(),
+                        clipCount = clips.size,
+                        compact = landscape,
+                    )
                 }
                 val panelModifier = Modifier.fillMaxWidth().height(panelHeight)
                 val shown = if (search != null || state.clipInput != null) null else state.panel
@@ -154,6 +202,9 @@ internal fun KeyboardRoot(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onSizeChanged { if (it.height > 0) keyAreaPx = it.height },
+                            landscape = landscape,
+                            split = split,
+                            centre = { SuggestionIsland(state, onAction) },
                         )
                     }
                 }
@@ -184,4 +235,64 @@ private fun rememberBackground(path: String?): ImageBitmap? {
         }
     }
     return image
+}
+
+/**
+ * Centre island of the split landscape keyboard (Figma T5-4 variant 2): up to three suggestions stacked,
+ * autocorrect on the tonal pill, then clipboard and hide. The halves sit at the screen edges for the thumbs.
+ * Bölünmüş yatay klavyenin orta adası (Figma T5-4 varyant 2): üst üste en çok üç öneri, otomatik düzeltme ton
+ * hapında, sonra pano ve gizle. Yarımlar başparmaklar için ekran kenarlarında durur.
+ */
+@Composable
+private fun SuggestionIsland(state: KeyboardState, onAction: (KeyAction) -> Unit) {
+    val colors = RubyTheme.colors
+    val items = (state.strip as? StripContent.Suggestions)?.items.orEmpty().take(3)
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.yuzey2)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+            for (s in items) {
+                val pill = s.isAutoCorrect
+                Text(
+                    text = s.text,
+                    color = if (pill) colors.tonUstu else colors.yazi,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (pill) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (pill) colors.ton else Color.Transparent)
+                        .clickable { onAction(KeyAction.PickSuggestion(s)) }
+                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IslandButton(PanelIcons.ContentPaste, stringResource(R.string.island_clipboard)) { onAction(KeyAction.OpenPanel(Panel.CLIPBOARD)) }
+            IslandButton(KeyboardIcons.KeyboardHide, stringResource(R.string.island_hide)) { onAction(KeyAction.HideKeyboard) }
+        }
+    }
+}
+
+@Composable
+private fun IslandButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = RubyTheme.colors.yazi, modifier = Modifier.size(22.dp))
+    }
 }

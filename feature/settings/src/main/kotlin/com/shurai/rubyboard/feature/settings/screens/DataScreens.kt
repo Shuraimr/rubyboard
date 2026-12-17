@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
@@ -164,13 +166,6 @@ internal fun PrivacyScreen(controller: SettingsController, learnedWords: Learned
                     )
                 }
                 row {
-                    SwitchRow(
-                        stringResource(R.string.set_always_incognito), s.alwaysIncognito,
-                        { v -> controller.set { it.copy(alwaysIncognito = v) } },
-                        RubyIcons.VisibilityOff, stringResource(R.string.set_always_incognito_summary),
-                    )
-                }
-                row {
                     SettingRow(
                         title = stringResource(R.string.set_password_no_suggestions),
                         summary = stringResource(R.string.set_always_on),
@@ -179,7 +174,6 @@ internal fun PrivacyScreen(controller: SettingsController, learnedWords: Learned
                 }
             }
         }
-        item { FootNote(stringResource(R.string.set_incognito_note)) }
         item {
             GroupCard {
                 row {
@@ -276,6 +270,9 @@ internal fun AboutScreen(versionName: String, onOpenLauncherUpdates: () -> Unit,
 private fun OssLicencesDialog(onDismiss: () -> Unit) {
     val items = listOf(
         R.string.set_oss_material_icons to R.string.set_oss_material_icons_licence,
+        R.string.set_oss_material_symbols to R.string.set_oss_material_symbols_licence,
+        R.string.set_oss_lucide to R.string.set_oss_lucide_licence,
+        R.string.set_oss_phosphor to R.string.set_oss_phosphor_licence,
         R.string.set_oss_inter to R.string.set_oss_inter_licence,
         R.string.set_oss_atkinson to R.string.set_oss_atkinson_licence,
         R.string.set_oss_maple to R.string.set_oss_maple_licence,
@@ -283,13 +280,19 @@ private fun OssLicencesDialog(onDismiss: () -> Unit) {
         R.string.set_oss_unicode to R.string.set_oss_unicode_licence,
         R.string.set_oss_androidx to R.string.set_oss_androidx_licence,
     )
+    // Licences that require their notice in every copy. / Bildiriminin her kopyada bulunmasını isteyen lisanslar.
+    val fullTexts = mapOf(
+        R.string.set_oss_lucide to R.string.set_oss_lucide_text,
+        R.string.set_oss_phosphor to R.string.set_oss_phosphor_text,
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = RubyTheme.colors.yuzey2,
         titleContentColor = RubyTheme.colors.yazi,
         title = { Text(stringResource(R.string.set_oss_licences)) },
         text = {
-            Column {
+            // Scrolls because the ISC and MIT notices must be shown in full. / ISC ve MIT metinleri tam gösterilmeli, kaydırılır.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 items.forEachIndexed { i, (name, licence) ->
                     if (i > 0) Spacer(Modifier.height(12.dp))
                     Text(
@@ -298,6 +301,10 @@ private fun OssLicencesDialog(onDismiss: () -> Unit) {
                         color = RubyTheme.colors.yazi,
                     )
                     Text(stringResource(licence), style = MaterialTheme.typography.bodySmall, color = RubyTheme.colors.yazi2)
+                    fullTexts[name]?.let { text ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(stringResource(text), style = MaterialTheme.typography.labelSmall, color = RubyTheme.colors.yazi2)
+                    }
                 }
             }
         },

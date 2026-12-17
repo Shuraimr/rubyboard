@@ -120,14 +120,6 @@ internal fun LanguagesScreen(controller: SettingsController, onBack: () -> Unit)
                         summary = stringResource(R.string.set_always_on),
                     )
                 }
-                row {
-                    SwitchRow(
-                        title = stringResource(R.string.set_lang_key),
-                        summary = stringResource(R.string.set_lang_key_summary),
-                        checked = s.showLanguageKey,
-                        onCheckedChange = { v -> controller.set { it.copy(showLanguageKey = v) } },
-                    )
-                }
             }
         }
         item { FootNote(stringResource(R.string.set_lang_footnote)) }

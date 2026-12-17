@@ -63,7 +63,6 @@
     <string name="set_clip_summary_off">Geçmiş kapalı</string>
     <string name="set_privacy_title">Gizlilik</string>
     <string name="set_privacy_summary">İnternet izni yok</string>
-    <string name="set_privacy_summary_incognito">Her zaman gizli mod</string>
     <string name="set_about_title">Hakkında</string>
     <string name="set_about_summary">Sürüm %1$s</string>
     <string name="set_lang_tr">Türkçe</string>
@@ -96,8 +95,6 @@
     <string name="set_lang_tr_layout_header">Türkçe düzeni</string>
     <string name="set_lang_switch_header">Dil değiştirme</string>
     <string name="set_lang_longpress_space">Boşluğa uzun basınca dil listesi</string>
-    <string name="set_lang_key">Dil tuşunu göster</string>
-    <string name="set_lang_key_summary">Boşluğun yanında küre tuşu</string>
     <string name="set_lang_footnote">Boşluk tuşunu yana kaydırmak imleci taşır. Dil, boşluğa uzun basınca açılan listeden değişir.</string>
     <string name="set_prefs_keys_header">Tuşlar</string>
     <string name="set_prefs_typing_header">Yazarken</string>
@@ -180,10 +177,7 @@
     <string name="set_clip_clear_confirm_title">Pano geçmişi temizlensin mi?</string>
     <string name="set_clip_clear_confirm_text">Sabitlenenler dışındaki tüm öğeler silinir.</string>
     <string name="set_learning_header">Öğrenme</string>
-    <string name="set_always_incognito">Her zaman gizli mod</string>
-    <string name="set_always_incognito_summary">Kelime öğrenme ve pano geçmişi hiç tutulmaz</string>
     <string name="set_password_no_suggestions">Şifre alanlarında öneri yok</string>
-    <string name="set_incognito_note">Gizli mod, uygulama isteyince de kendiliğinden açılır (ör. tarayıcının gizli sekmeleri).</string>
     <string name="set_delete_learned">Öğrenilen verileri sil</string>
     <string name="set_delete_learned_summary">Kişisel sözlük ve öneri geçmişi · onay ister</string>
     <string name="set_delete_learned_confirm_title">Öğrenilen veriler silinsin mi?</string>
@@ -196,7 +190,7 @@
     <string name="set_licence">Lisans</string>
     <string name="set_licence_summary">GPL-3.0</string>
     <string name="set_oss_licences">Açık kaynak lisansları</string>
-    <string name="set_oss_licences_summary">Material simgeleri (Apache-2.0), Inter, Atkinson Hyperlegible, Maple Mono (OFL), FrequencyWords (CC-BY-SA 4.0), Unicode verisi</string>
+    <string name="set_oss_licences_summary">Material Symbols (Apache-2.0), Lucide (ISC), Phosphor (MIT), Inter, Atkinson Hyperlegible, Maple Mono (OFL), FrequencyWords (CC-BY-SA 4.0), Unicode verisi</string>
     <string name="set_oss_material_icons">Material simgeleri</string>
     <string name="set_oss_material_icons_licence">Google · Apache Lisansı 2.0</string>
     <string name="set_oss_inter">Inter yazı tipi</string>
@@ -264,4 +258,24 @@
     <string name="set_oss_maple">Maple Mono yazı tipi</string>
     <string name="set_oss_maple_licence">The Maple Mono Project Authors · SIL Open Font License 1.1</string>
     <string name="set_selected">Seçili</string>
+    <string name="set_preview_clip_chip">Pano · %1$d</string>
+    <string name="set_icon_pack_header">Simge paketi</string>
+    <string name="set_icon_pack_material_rounded">Material Symbols Rounded</string>
+    <string name="set_icon_pack_material_sharp">Material Symbols Sharp</string>
+    <string name="set_icon_pack_lucide">Lucide</string>
+    <string name="set_icon_pack_phosphor">Phosphor · Regular</string>
+    <string name="set_icon_pack_material_rounded_summary">Apache-2.0 · yumuşak köşe, 2 dp</string>
+    <string name="set_icon_pack_material_sharp_summary">Apache-2.0 · keskin köşe, 2 dp</string>
+    <string name="set_icon_pack_lucide_summary">ISC · ince çizgi, 1,5 dp</string>
+    <string name="set_icon_pack_phosphor_summary">MIT · yuvarlak uç, 1,5 dp</string>
+    <string name="set_icon_pack_note">Simgeler tuşlarda, şeritte ve panellerde birlikte değişir. Boyut ve renk temadan gelir.</string>
+    <string name="set_landscape_header">Yatay ekran</string>
+    <string name="set_landscape_split">Bölünmüş klavye (tam ekran uygulamada)</string>
+    <string name="set_landscape_split_summary">Oyunda ve tam ekran uygulamalarda tuşlar iki yana ayrılır, ekranın ortası görünür kalır</string>
+    <string name="set_oss_material_symbols">Material Symbols simgeleri (Rounded, Sharp)</string>
+    <string name="set_oss_material_symbols_licence">Google LLC · Apache Lisansı 2.0 · v0.51.0</string>
+    <string name="set_oss_lucide">Lucide simgeleri</string>
+    <string name="set_oss_lucide_licence">© 2026 Lucide Icons and Contributors · ISC Lisansı · v1.94.0</string>
+    <string name="set_oss_phosphor">Phosphor simgeleri</string>
+    <string name="set_oss_phosphor_licence">© 2023 Phosphor Icons · MIT Lisansı · v2.1.1</string>
 </resources>

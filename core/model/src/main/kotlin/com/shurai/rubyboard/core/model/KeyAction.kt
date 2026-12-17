@@ -68,6 +68,11 @@ sealed interface KeyAction {
     data class EditClip(val id: Long, val text: String) : KeyAction
     data object ClearClipboard : KeyAction
     data object DismissClipboardOffer : KeyAction
+    /**
+     * "Pin" on the strip's clipboard offer: pin the offered clip (the strip only knows its text, not its id).
+     * Şeritteki pano önerisinde "Sabitle": önerilen kopyayı sabitle (şerit yalnız metnini bilir, kimliğini değil).
+     */
+    data object PinClipboardOffer : KeyAction
     /** Clipboard panel search: start typing a query over the letters (resets it to ""). / Pano araması: harflerin üstünde sorgu yazmaya başla. */
     data object StartClipSearch : KeyAction
     /** Start editing a clip over the letters; [text] is its current text. Saving sends EditClip. / Kopyayı düzenlemeye başla; kaydetmek EditClip yollar. */

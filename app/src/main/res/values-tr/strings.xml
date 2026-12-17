@@ -6,4 +6,6 @@
     <string name="subtype_en">İngilizce (ABD)</string>
 
     <string name="about_updates_missing">RUBY launcher yüklü değil</string>
+    <string name="island_clipboard">Pano</string>
+    <string name="island_hide">Klavyeyi gizle</string>
 </resources>

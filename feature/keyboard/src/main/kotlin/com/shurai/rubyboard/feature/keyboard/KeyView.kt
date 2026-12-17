@@ -87,7 +87,6 @@ internal data class KeyTexts(
     val moreSymbols: String,
     val letters: String,
     val emoji: String,
-    val language: String,
     val cursor: String,
     val languageTr: String,
     val languageEn: String,
@@ -112,7 +111,6 @@ internal fun rememberKeyTexts(): KeyTexts = KeyTexts(
     moreSymbols = stringResource(R.string.kb_key_more_symbols),
     letters = stringResource(R.string.kb_key_letters),
     emoji = stringResource(R.string.kb_key_emoji),
-    language = stringResource(R.string.kb_key_language),
     cursor = stringResource(R.string.kb_cursor),
     languageTr = stringResource(R.string.kb_lang_tr),
     languageEn = stringResource(R.string.kb_lang_en),
@@ -201,7 +199,6 @@ internal fun KeyView(
         KeyKind.DELETE -> KeyboardIcons.Backspace
         KeyKind.ENTER -> enterIcon(enterKind)
         KeyKind.EMOJI -> KeyboardIcons.Mood
-        KeyKind.LANGUAGE -> KeyboardIcons.Language
         KeyKind.SPACE -> if (key.style == KeyStyle.FUNCTION) KeyboardIcons.SpaceBar else null
         else -> null
     }
@@ -225,6 +222,7 @@ internal fun KeyView(
     val chevronRight = if (isSpaceBar) rememberVectorPainter(KeyboardIcons.ChevronRight) else null
 
     val label = when {
+        key.bare -> ""
         isSpaceBar && page == KeyPage.LETTERS ->
             if (language == Language.TR) texts.languageTr else texts.languageEn
         isSpaceBar -> ""
@@ -244,7 +242,6 @@ internal fun KeyView(
         KeyKind.SYMBOLS_2 -> texts.moreSymbols
         KeyKind.LETTERS -> texts.letters
         KeyKind.EMOJI -> texts.emoji
-        KeyKind.LANGUAGE -> texts.language
     }
 
     // Colours: letters on yuzey3, function keys one neutral tonal step away, enter and one-shot shift in the

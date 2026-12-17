@@ -113,20 +113,73 @@ internal fun isMasked(item: ClipItem, revealed: Boolean): Boolean = item.sensiti
 /** Fixed-length mask: the real length is not leaked. / Sabit uzunlukta maske: gerçek uzunluk sızmaz. */
 internal const val CLIP_MASK = "••••••••"
 
-/** Container of a suggestion cell. / Öneri hücresinin kabı. */
-internal enum class SuggestionContainer { NONE, PRIMARY, AUTOCORRECT }
+/**
+ * What the context-chip strip (Concept A) shows. Selection is a context of its own: when text is selected,
+ * cut / copy / all are what the user needs, so it replaces the idle chips and suggestions. A clipboard offer
+ * stays (it is time-bound and pasting over a selection is meaningful); a panel header always wins.
+ * Bağlam çipli şeridin (Konsept A) gösterdiği. Seçim kendi başına bir bağlamdır: metin seçiliyken gereken
+ * kes / kopyala / tümü'dür; boşta çiplerinin ve önerilerin yerini alır. Pano önerisi kalır (süreye bağlıdır,
+ * seçimin üstüne yapıştırmak anlamlıdır); panel başlığı her zaman önce gelir.
+ */
+internal enum class StripMode { IDLE, SUGGESTIONS, OFFER, SELECTION, TOOLS, HEADER }
+
+internal fun stripMode(strip: StripContent, hasSelection: Boolean, toolsOpen: Boolean): StripMode = when {
+    strip is StripContent.PanelHeader -> StripMode.HEADER
+    toolsOpen -> StripMode.TOOLS
+    strip is StripContent.ClipboardOffer -> StripMode.OFFER
+    hasSelection -> StripMode.SELECTION
+    strip is StripContent.Suggestions && strip.items.isNotEmpty() -> StripMode.SUGGESTIONS
+    else -> StripMode.IDLE
+}
 
 /**
- * M3 suggestion cells: the autocorrect word sits in an accent-tonal pill (it will replace what was typed),
- * the best suggestion in the middle in a neutral tonal pill, the others are plain text.
- * M3 öneri hücreleri: otomatik düzeltme kelimesi vurgu tonlu hapta (yazılanın yerine geçecek), ortadaki en iyi
- * öneri nötr tonlu hapta, diğerleri düz metin.
+ * Animation key of a strip view: the mode, plus the panel for headers. Same idea as [stripKey].
+ * Şerit görünümünün animasyon anahtarı: kip, başlıkta panel de. [stripKey] ile aynı fikir.
  */
-internal fun suggestionContainer(s: Suggestion?, primary: Boolean): SuggestionContainer = when {
-    s == null -> SuggestionContainer.NONE
-    s.isAutoCorrect -> SuggestionContainer.AUTOCORRECT
-    primary -> SuggestionContainer.PRIMARY
-    else -> SuggestionContainer.NONE
+internal fun stripModeKey(mode: StripMode, strip: StripContent): String =
+    if (mode == StripMode.HEADER) stripKey(strip) else mode.name
+
+/**
+ * Count on the "Clipboard · N" chip; null hides the count (history off or empty), so the chip never says "· 0".
+ * "Pano · N" çipindeki sayı; null sayıyı gizler (geçmiş kapalı ya da boş), çip hiç "· 0" demez.
+ */
+internal fun clipChipCount(count: Int, historyOn: Boolean): Int? = if (historyOn && count > 0) count else null
+
+/**
+ * Order of the suggestion chips, left-aligned (Figma 272:15259): the autocorrect word first (it is what space
+ * will commit), the others as ranked, the verbatim word last (it is the fallback). Duplicates and blanks dropped.
+ * Öneri çiplerinin sırası, sola hizalı (Figma 272:15259): önce otomatik düzeltme (boşluk onu yazar), diğerleri
+ * sıralandığı gibi, harfi harfine kelime en sonda (yedek seçenek). Tekrarlar ve boşlar atılır.
+ */
+internal fun suggestionChipOrder(items: List<Suggestion>): List<Suggestion> {
+    val clean = items.filter { it.text.isNotBlank() }.distinctBy { it.text to it.isVerbatim }
+    return clean.filter { it.isAutoCorrect } +
+        clean.filter { !it.isAutoCorrect && !it.isVerbatim } +
+        clean.filter { !it.isAutoCorrect && it.isVerbatim }
+}
+
+/**
+ * Figma "T5 · Şerit çipi" variants: NEUTRAL = a tool (yuzey3), TONAL = primary (autocorrect, the clip to
+ * paste), OUTLINED = secondary (other suggestions).
+ * Figma "T5 · Şerit çipi" türleri: NEUTRAL = araç (yuzey3), TONAL = birincil (otomatik düzeltme, yapıştırılacak
+ * kopya), OUTLINED = ikincil (diğer öneriler).
+ */
+internal enum class ChipStyle { NEUTRAL, TONAL, OUTLINED }
+
+internal fun suggestionChipStyle(s: Suggestion): ChipStyle = if (s.isAutoCorrect) ChipStyle.TONAL else ChipStyle.OUTLINED
+
+/**
+ * Text weight class of a word in the compact landscape bar (Concept C, Figma 275:20022): autocorrect is a
+ * tonal pill, ranked words plain, the verbatim word dimmed (yazi2) and without quotes, as in the design.
+ * Kompakt yatay çubukta kelimenin türü (Konsept C): düzeltme tonlu hap, sıralı kelimeler düz, harfi harfine
+ * kelime soluk (yazi2) ve tırnaksız, tasarımdaki gibi.
+ */
+internal enum class CompactWord { AUTOCORRECT, PLAIN, VERBATIM }
+
+internal fun compactWord(s: Suggestion): CompactWord = when {
+    s.isAutoCorrect -> CompactWord.AUTOCORRECT
+    s.isVerbatim -> CompactWord.VERBATIM
+    else -> CompactWord.PLAIN
 }
 
 /**

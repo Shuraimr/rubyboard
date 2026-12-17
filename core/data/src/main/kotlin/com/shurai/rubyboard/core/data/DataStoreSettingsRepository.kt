@@ -22,6 +22,7 @@ import com.shurai.rubyboard.core.model.Language
 import com.shurai.rubyboard.core.model.OneHandedMode
 import com.shurai.rubyboard.core.model.SettingsRepository
 import com.shurai.rubyboard.core.model.ThemeMode
+import com.shurai.rubyboard.core.model.IconPack
 import com.shurai.rubyboard.core.model.TurkishLayout
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,8 @@ internal object SettingsKeys {
     val longPressDelayMs = intPreferencesKey("long_press_delay_ms")
     val keyHints = booleanPreferencesKey("key_hints")
     val swipeUpHint = booleanPreferencesKey("swipe_up_hint")
+    val iconPack = stringPreferencesKey("icon_pack")
+    val landscapeSplit = booleanPreferencesKey("landscape_split_fullscreen")
     val showEmojiKey = booleanPreferencesKey("show_emoji_key")
     val themeMode = stringPreferencesKey("theme_mode")
     val dynamicColor = booleanPreferencesKey("dynamic_color")
@@ -157,6 +160,8 @@ internal fun Preferences.toSettings(): KeyboardSettings {
         longPressDelayMs = this[k.longPressDelayMs] ?: d.longPressDelayMs,
         keyHints = this[k.keyHints] ?: d.keyHints,
         swipeUpHint = this[k.swipeUpHint] ?: d.swipeUpHint,
+        iconPack = enumOr<IconPack>(this[k.iconPack], d.iconPack),
+        landscapeSplitInFullscreen = this[k.landscapeSplit] ?: d.landscapeSplitInFullscreen,
         showEmojiKey = this[k.showEmojiKey] ?: d.showEmojiKey,
         themeMode = enumOr<ThemeMode>(this[k.themeMode], d.themeMode),
         dynamicColor = this[k.dynamicColor] ?: d.dynamicColor,
@@ -207,6 +212,8 @@ internal fun MutablePreferences.write(s: KeyboardSettings) {
     this[k.longPressDelayMs] = s.longPressDelayMs
     this[k.keyHints] = s.keyHints
     this[k.swipeUpHint] = s.swipeUpHint
+    this[k.iconPack] = s.iconPack.name
+    this[k.landscapeSplit] = s.landscapeSplitInFullscreen
     this[k.showEmojiKey] = s.showEmojiKey
     this[k.themeMode] = s.themeMode.name
     this[k.dynamicColor] = s.dynamicColor

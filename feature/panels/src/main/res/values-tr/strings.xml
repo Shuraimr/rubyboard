@@ -8,15 +8,19 @@
     <string name="panel_toolbar_undo">Geri al</string>
     <string name="panel_toolbar_redo">Yinele</string>
     <string name="panel_toolbar_settings">Ayarlar</string>
-    <string name="panel_toolbar_voice">Sesle yazma</string>
-    <string name="panel_toolbar_incognito_on">Gizli mod açık</string>
-    <string name="panel_toolbar_incognito_off">Gizli mod</string>
-    <string name="panel_toolbar_show">Araçları göster</string>
-    <string name="panel_toolbar_hide">Önerileri göster</string>
     <string name="panel_toolbar_languages">Diller</string>
     <string name="panel_toolbar_hide_keyboard">Klavyeyi gizle</string>
     <string name="panel_toolbar_clipboard_new">Pano, yeni öğe</string>
-    <string name="panel_incognito_badge">Gizli</string>
+
+    <string name="panel_chip_clipboard">Pano</string>
+    <string name="panel_chip_clipboard_count">Pano · %1$d</string>
+    <string name="panel_chip_edit">Düzenle</string>
+    <string name="panel_chip_pin">Sabitle</string>
+    <string name="panel_chip_cut">Kes</string>
+    <string name="panel_chip_copy">Kopyala</string>
+    <string name="panel_chip_select_all">Tümü</string>
+    <string name="panel_strip_all_tools">Tüm araçlar</string>
+    <string name="panel_strip_close_tools">Araçları kapat</string>
 
     <string name="panel_suggestion_verbatim">“%1$s”</string>
     <string name="panel_suggestion_forget_hint">Öğrenilen kelimeyi unutmak için uzun bas</string>
